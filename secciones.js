@@ -416,7 +416,7 @@ function vMeta(app) {
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
-  ['CRM', [['contactos', 'users', 'Contactos'], ['pipeline', 'kanban', 'Pipeline'], ['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
+  ['CRM', [['contactos', 'users', 'Contactos'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['mas', 'sliders', 'Más y ajustes']]]];
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama' };
@@ -425,7 +425,7 @@ const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', ram
 function marcarMenu(v) {
   const cont = $('#menu-items'); if (!cont) return;
   const av = avisos(), tareasV = S.tareas.filter(t => !t.hecha && t.vence && t.vence < hoy()).length, sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
-  const badge = { claudio: av.filter(a => a.p <= 1).length, bandeja: sinR, tareas: tareasV };
+  const badge = { claudio: av.filter(a => a.p <= 1).length, bandeja: sinR, tareas: tareasV, seguimiento: typeof segPendientes === 'function' ? segPendientes().length : 0, embajadores: typeof embPendientes === 'function' ? embPendientes().length : 0 };
   const activo = ALIAS[v] || v, plano = MENU.flatMap(([, l]) => l);
   cont.replaceChildren(h('div', { class: 'marca' }, h('img', { src: 'logo.png', alt: 'Recover' }), h('small', {}, 'CRM')),
     ...MENU.map(([t, items]) => h('div', {}, h('h4', {}, t), items.map(([k, i, n]) => h('a', { href: '#/' + k, class: k === activo ? 'on' : '', 'aria-current': k === activo ? 'page' : null, onclick: cerrarMenu },

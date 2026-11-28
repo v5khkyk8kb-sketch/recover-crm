@@ -174,3 +174,5 @@ ol{padding-left:20px;margin:6px 0}
 body.login #lateral,body.login #tabs,body.login #menubtn,body.login #velo{display:none}body.login{padding-left:0;padding-bottom:0}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 @media(min-width:900px){#tabs,#menubtn,#velo{display:none}}
+.seg-prox{display:flex;align-items:center;gap:6px;font-size:.9rem;margin:4px 0}
+.seg details{margin:8px 0}.seg textarea{margin:6px 0}

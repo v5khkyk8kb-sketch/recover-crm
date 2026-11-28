@@ -127,7 +127,7 @@ function claudioDesdeBase(filas, config, local) {
 async function cargarDesdeBase() {
   $('#app').replaceChildren(esqueleto(4));
   const [empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar] = await Promise.all([
-    traerTodo('empresas', 'id,nombre,rubro,departamento,localidad,direccion,telefono,telefono_tipo,telefonos_extra,instagram,email,emails_extra,web,google_maps,resenas,prioridad,origen,etapa,canales_usados,primer_contacto,ultimo_contacto,notas,historial_resumen,no_contactar,no_contactar_motivo,no_contactar_fecha,cliente,segmento_gabriel,sin_whatsapp,mail_invalido,etiquetas,nombres_fusionados,valor_estimado'),
+    traerTodo('empresas', 'id,nombre,rubro,departamento,localidad,direccion,telefono,telefono_tipo,telefonos_extra,instagram,email,emails_extra,web,google_maps,resenas,prioridad,origen,etapa,canales_usados,primer_contacto,ultimo_contacto,notas,historial_resumen,no_contactar,no_contactar_motivo,no_contactar_fecha,cliente,segmento_gabriel,sin_whatsapp,mail_invalido,etiquetas,nombres_fusionados,valor_estimado,campos'),
     traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').catch(() => null)]);
   const fecha = v => v && String(v).replace('T', ' ').slice(0, 16);
   seed = { empresas: empresas.map(e => sinNulos({ ...e, primer_contacto: fecha(e.primer_contacto), ultimo_contacto: fecha(e.ultimo_contacto) })), mensajes: [], tareas: [], etapas: [],
@@ -342,7 +342,9 @@ function vEmpresa(app, id) {
     tel && h('a', { class: 'btn sec', href: 'tel:' + tel }, ico('phone', 18), ' Llamar'),
     tel && e.telefono_tipo === 'movil' && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn', href: 'https://wa.me/' + wa, target: '_blank', rel: 'noopener' }, 'WhatsApp'),
     e.instagram && !e.no_contactar && h('a', { class: 'btn sec', href: 'https://instagram.com/' + e.instagram, target: '_blank', rel: 'noopener' }, '@' + e.instagram),
-    e.email && !e.no_contactar && h('a', { class: 'btn sec', href: 'mailto:' + e.email }, ico('mail', 18), ' Mail'));
+    e.email && !e.no_contactar && h('a', { class: 'btn sec', href: 'mailto:' + e.email }, ico('mail', 18), ' Mail'),
+    !e.no_contactar && window.toggleSeguimiento && h('button', { class: (e.etiquetas || []).includes('seguimiento') ? '' : 'sec', onclick: () => toggleSeguimiento(e) }, ico('star', 18), (e.etiquetas || []).includes('seguimiento') ? ' En seguimiento especial' : ' Seguimiento especial'),
+    !e.no_contactar && window.hacerEmbajador && h('button', { class: (e.etiquetas || []).includes('embajador') ? '' : 'sec', onclick: () => hacerEmbajador(e, (e.etiquetas || []).includes('embajador')) }, ico('heart', 18), (e.etiquetas || []).includes('embajador') ? ' Es embajador (quitar)' : ' Hacer embajador'));
   app.append(h('div', { class: 'card' }, acciones, e.no_contactar && h('small', {}, 'Botones de mensaje ocultos por la marca No contactar.')));
 
   const dato = (k, v) => v ? h('div', { class: 'dato' }, h('span', {}, k), h('span', {}, v)) : null;
