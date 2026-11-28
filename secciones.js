@@ -228,21 +228,36 @@ function botonIA(e, ta) {
   } }, ico('sparkles', 18), ' Redactar con IA');
   return { boton, info };
 }
+/* Bloque de respuesta: texto, redactar con IA, canal + un solo botón "Enviar".
+   "Enviar" abre el canal con el texto ya cargado y pregunta ahí mismo si lo mandaste (recién ahí queda registrado en el historial).
+   Mandar sin salir del CRM depende de conectar cada canal (WhatsApp API, Meta, Mercado Libre con permiso de escritura). */
+function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
+  const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
+  const conf = h('div', { 'aria-live': 'polite' });
+  const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
+    if (!ta.value.trim()) return toast('Escribí la respuesta primero');
+    const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
+    abrirCanal(e, canal.value, ta.value); if (!hay) return;
+    conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status' }, h('div', {}, 'Se abrió ' + CANALES[canal.value][0] + ' con tu respuesta. ¿Ya la mandaste?'),
+      h('div', { class: 'row' }, h('button', { class: 'ok', type: 'button', onclick: () => { registrarEnvio(e, canal.value, ta.value, key); ruta(); } }, [ico('check', 18), ' Sí, ya la mandé']),
+        h('button', { class: 'sec', type: 'button', onclick: () => conf.replaceChildren() }, 'Todavía no'))));
+  } }, [ico('next', 18), ' Enviar']);
+  const herr = [ia.boton, ...extras].filter(Boolean);
+  return h('div', { class: 'envio' }, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), conf);
+}
 const idAviso = a => 'av-' + a.key.replace(/[^a-z0-9]/gi, '_');
 function tarjetaAviso(a) {
   const e = POR_ID.get(a.emp), blq = e && bloqueada(e);
   const ta = h('textarea', { rows: 3 }, borrador(a));
   const ia = e ? botonIA(e, ta) : { boton: null, info: h('div') };
-  const canal = h('select', {}, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === (e ? canalPara(e, a.canal) : 'whatsapp') }, CANALES[k][0])));
   const prio = h('select', { onchange: ev => { CL().prio[a.key] = +ev.target.value; claudioGuardar(a.key); toast('Prioridad corregida'); ruta(); } }, NOM_P.map((x, i) => h('option', { value: i, selected: i === a.p }, 'Prioridad: ' + x)));
   return h('div', { class: 'card aviso p' + a.p, id: idAviso(a) },
     h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${hace(a.fecha)}`)),
     e ? h('a', { class: 'item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)) : h('b', {}, a.texto), e && h('small', {}, [e.etapa, e.rubro, lugar(e)].filter(Boolean).join(' · ')),
     h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
-    e && !blq && h('div', {}, h('small', {}, 'Borrador de ' + CL().nombre + ' (editalo):'), ta, ia.info, h('div', { class: 'row' }, ia.boton, canal,
-      h('button', { onclick: () => abrirCanal(e, canal.value, ta.value) }, 'Abrir y mandar'), h('button', { class: 'ok', onclick: () => { registrarEnvio(e, canal.value, ta.value, a.key); ruta(); } }, [ico('check', 18), ' Ya lo mandé']))),
+    e && !blq && h('div', {}, h('small', {}, 'Borrador de ' + CL().nombre + ' (editalo):'), bloqueEnvio(e, ta, a.canal, a.key, ia)),
     blq && h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || ''))),
-    h('div', { class: 'row' }, h('button', { class: 'sec', onclick: () => { resolver(a.key, 'hecho'); if (a.tarea) { a.tarea.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
+    h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(a.key, 'hecho'); if (a.tarea) { a.tarea.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
       h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 1) }); toast('Vuelve mañana'); ruta(); } }, 'Mañana'), prio,
       e && h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama')));
 }
@@ -317,13 +332,11 @@ function vHilo(app, id) {
   const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : h('p', { class: 'vacio' }, 'Sin mensajes todavía'));
   der.append(caja);
   const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
-  const canal = h('select', { disabled: blq }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, hl && hl.ult.canal) }, CANALES[k][0])));
   const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
-  der.append(h('div', { class: 'card' }, ta, iaH.info, h('div', { class: 'row' }, iaH.boton, plant, canal),
-    h('div', { class: 'row' }, h('button', { disabled: blq, onclick: () => abrirCanal(e, canal.value, ta.value) }, 'Abrir y mandar'),
-      h('button', { class: 'ok', disabled: blq, onclick: () => { if (!ta.value.trim()) return; registrarEnvio(e, canal.value, ta.value, av && av.key); ruta(); } }, [ico('check', 18), ' Ya lo mandé'])),
-    h('small', {}, 'Se abre la app del canal con el texto. Cuando se conecten los canales (Fase 2) se manda desde acá.')));
+  if (blq) der.append(h('div', { class: 'card' }, ta));
+  else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
+    h('small', {}, 'Enviar abre el canal con el texto y te pregunta si lo mandaste. Mandar sin salir del CRM llega cuando se conecten los canales.')));
 }
 
 /* mails */

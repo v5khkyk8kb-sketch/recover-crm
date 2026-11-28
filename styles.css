@@ -176,3 +176,12 @@ body.login #lateral,body.login #tabs,body.login #menubtn,body.login #velo{displa
 @media(min-width:900px){#tabs,#menubtn,#velo{display:none}}
 .seg-prox{display:flex;align-items:center;gap:6px;font-size:.9rem;margin:4px 0}
 .seg details{margin:8px 0}.seg textarea{margin:6px 0}
+/* respuesta: un botón principal y las acciones secundarias aparte */
+.envio textarea{margin:6px 0 10px}
+.ia-fila{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.ia-fila select{flex:1 1 180px;width:auto}
+.envio-fila{display:flex;gap:10px;align-items:stretch}.envio-fila select{flex:1 1 38%;min-width:0;width:auto}
+.envio-fila .enviar{flex:1 1 62%;justify-content:center;font-size:1.05rem}
+.confirmar{margin-top:10px;flex-direction:column;align-items:stretch;gap:8px}
+.mas-fila{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.mas-fila button,.mas-fila .btn,.mas-fila select{min-height:38px;padding:6px 12px;font-size:.9rem;font-weight:600;width:auto}
+@media(max-width:520px){.envio-fila{flex-direction:column}.envio-fila select,.envio-fila .enviar{flex:none;width:100%}}
