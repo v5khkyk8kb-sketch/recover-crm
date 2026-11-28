@@ -52,8 +52,9 @@ function avisos() {
     const e = hl.e; if (!atendible(e)) continue;
     const u = hl.ult, txt = u.resumen || '', pend = /PENDIENTE/.test(txt);
     if (hl.ultDir === 'in' || pend) {
-      const p = prioDe(txt);
-      out.push({ key: 'resp:' + e.id + ':' + (u.fecha || u.id), emp: e.id, p, tipo: pend && hl.ultDir !== 'in' ? 'Pendiente' : 'Respondió', canal: u.canal, fecha: u.fecha, texto: txt, razon: RAZON[p](txt) });
+      const p = prioDe(txt), ml = u.canal === 'mercadolibre', compra = ml && /^Compra\b/.test(txt);   // una compra de ML no es "respondió": es una venta nueva
+      out.push({ key: 'resp:' + e.id + ':' + (u.fecha || u.id), emp: e.id, p, tipo: compra ? 'Compra' : pend && hl.ultDir !== 'in' ? 'Pendiente' : ml && /^Mensaje\b/.test(txt) ? 'Escribió' : ml && /^Pregunta\b/.test(txt) ? 'Pregunta' : 'Respondió', canal: u.canal, fecha: u.fecha, texto: txt,
+        razon: compra ? 'Compró en Mercado Libre. Confirmá que está todo bien y avisale del envío.' : RAZON[p](txt) });
     }
   }
   for (const x of S.tareas) {
@@ -84,6 +85,8 @@ function resolver(key, est, extra) { CL().res[key] = { est, fecha: ahora(), ...e
 /* ---------- borradores de Claudio: solo datos confirmados, sin precios ni descuentos en el primer contacto ---------- */
 function borrador(a) {
   const e = POR_ID.get(a.emp) || {};
+  if (a.tipo === 'Compra') return 'Hola! Gracias por tu compra 🙌 Cualquier duda sobre tu pedido me escribís por acá.';
+  if (a.tipo === 'Pregunta' || a.tipo === 'Escribió') return 'Hola! Gracias por escribirnos 🙌 ';   // sin catálogo ni precios: la respuesta la completás vos (o con "Redactar con IA")
   if (a.tipo === 'Pendiente') return 'Buenas! Te mando ahora el catálogo y el manual del sauna 🙌';
   if (a.tipo === 'Pago') return 'Buenas! Te escribo por el pago de tu pedido. ¿Pudiste hacer la transferencia? Si ya la hiciste, mandame el comprobante 🙌';
   if (a.tipo === 'Seguimiento') return e.etapa === 'Oferta enviada' ? 'Hola! ¿Pudiste ver la propuesta? Si querés, coordinamos una visita al Animal Club El Pinar para ver los saunas.' : 'Hola! ¿Pudieron ver el catálogo? Si quieren les armo un presupuesto sin compromiso 🙌';
@@ -235,7 +238,7 @@ function botonIA(e, ta) {
 function mlObjetivo(e) {
   const ms = todosMsgs().filter(m => m.empresa_id === e.id && m.canal === 'mercadolibre');
   const respondidas = new Set(ms.filter(m => /^a:\d+$/.test(m.externo_id || '')).map(m => m.externo_id.slice(2)));
-  return ms.filter(m => /^[qo]:\d+$/.test(m.externo_id || '') && dirEf(m) === 'in' && !(m.externo_id[0] === 'q' && respondidas.has(m.externo_id.slice(2))))
+  return ms.filter(m => /^(?:[qo]:\d+|m:\d+:[\w-]+)$/.test(m.externo_id || '') && dirEf(m) === 'in' && !(m.externo_id[0] === 'q' && respondidas.has(m.externo_id.slice(2))))
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0] || null;
 }
 /* Manda la respuesta por Mercado Libre sin salir del CRM (vía el Apps Script, que exige tu sesión). Pide confirmación antes. */
@@ -251,9 +254,15 @@ async function enviarML(e, ta, key, boton) {
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'Mercado Libre no aceptó el mensaje');
     const fila = { empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: ahora(), resumen: ('Respuesta: ' + texto).slice(0, 300), cuerpo: texto, origen: 'crm', externo_id: j.respuesta_externo_id, historico: false };
-    const ins = await db.from('mensajes').insert(fila).select('id').single();   // mismo id que usa la sincronización: no se duplica
-    if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
-    S.mensajes.push({ id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id });
+    if (obj.externo_id[0] === 'q') {   // pregunta: se guarda con el mismo id que usa la sincronización (a:ID), así no se duplica
+      const ins = await db.from('mensajes').insert(fila).select('id').single();
+      if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
+      S.mensajes.push({ id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id });
+    } else {   // chat de una compra: la sincronización (cada 30 min) trae el mensaje real con su id; acá solo se marca resuelto para no duplicarlo en la base
+      const loc = { id: 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: null };
+      VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
+      S.mensajes.push(loc);
+    }
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió a Mercado Libre:\n' + err.message); }
