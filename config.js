@@ -3,5 +3,6 @@
 // Si lo dejás vacío, la app funciona en modo local (solo este navegador).
 window.RECOVER_CFG = {
   url: 'https://ntdczfnqatvqdazjlfdk.supabase.co',
+  mlUrl: 'https://script.google.com/macros/s/AKfycbxls3rxmSGT53LUIrVtoEIP3pW1VASUKogf1HpjDrVQTQIXcANJA1TL1SzabrsobQvBow/exec', // responder en Mercado Libre desde el CRM (Apps Script; exige sesión del CRM)
   key: 'sb_publishable_pnJCQWA_qwfVcbEJMeG9rQ_6M3rKQ-K'
 };

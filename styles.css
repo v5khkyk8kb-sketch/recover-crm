@@ -185,3 +185,4 @@ body.login #lateral,body.login #tabs,body.login #menubtn,body.login #velo{displa
 .mas-fila{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
 .mas-fila button,.mas-fila .btn,.mas-fila select{min-height:38px;padding:6px 12px;font-size:.9rem;font-weight:600;width:auto}
 @media(max-width:520px){.envio-fila{flex-direction:column}.envio-fila select,.envio-fila .enviar{flex:none;width:100%}}
+.directo{display:block;margin-top:6px}

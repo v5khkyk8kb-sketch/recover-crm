@@ -231,10 +231,41 @@ function botonIA(e, ta) {
 /* Bloque de respuesta: texto, redactar con IA, canal + un solo botón "Enviar".
    "Enviar" abre el canal con el texto ya cargado y pregunta ahí mismo si lo mandaste (recién ahí queda registrado en el historial).
    Mandar sin salir del CRM depende de conectar cada canal (WhatsApp API, Meta, Mercado Libre con permiso de escritura). */
+/* Mercado Libre: la última pregunta o compra que espera respuesta (con su id de ML) */
+function mlObjetivo(e) {
+  const ms = todosMsgs().filter(m => m.empresa_id === e.id && m.canal === 'mercadolibre');
+  const respondidas = new Set(ms.filter(m => /^a:\d+$/.test(m.externo_id || '')).map(m => m.externo_id.slice(2)));
+  return ms.filter(m => /^[qo]:\d+$/.test(m.externo_id || '') && dirEf(m) === 'in' && !(m.externo_id[0] === 'q' && respondidas.has(m.externo_id.slice(2))))
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0] || null;
+}
+/* Manda la respuesta por Mercado Libre sin salir del CRM (vía el Apps Script, que exige tu sesión). Pide confirmación antes. */
+async function enviarML(e, ta, key, boton) {
+  const obj = mlObjetivo(e), texto = ta.value.trim();
+  if (!obj) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
+  if (!texto) return toast('Escribí la respuesta primero');
+  if (!confirm('Se manda AHORA por Mercado Libre a ' + e.nombre + ':\n\n' + texto + '\n\n¿Enviar?')) return;
+  boton.disabled = true;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: session.access_token, externo_id: obj.externo_id, texto }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'Mercado Libre no aceptó el mensaje');
+    const fila = { empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: ahora(), resumen: ('Respuesta: ' + texto).slice(0, 300), cuerpo: texto, origen: 'crm', externo_id: j.respuesta_externo_id, historico: false };
+    const ins = await db.from('mensajes').insert(fila).select('id').single();   // mismo id que usa la sincronización: no se duplica
+    if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
+    S.mensajes.push({ id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id });
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
+    toast('Enviado por Mercado Libre'); ruta();
+  } catch (err) { boton.disabled = false; alert('No se envió a Mercado Libre:\n' + err.message); }
+}
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
   const conf = h('div', { 'aria-live': 'polite' });
+  const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
+  const aviso = h('small', { class: 'directo' });
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : ' Enviar'); aviso.textContent = directoML() ? 'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : ''; };
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
+    if (directoML()) return enviarML(e, ta, key, enviar);
     if (!ta.value.trim()) return toast('Escribí la respuesta primero');
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
     abrirCanal(e, canal.value, ta.value); if (!hay) return;
@@ -242,8 +273,9 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
       h('div', { class: 'row' }, h('button', { class: 'ok', type: 'button', onclick: () => { registrarEnvio(e, canal.value, ta.value, key); ruta(); } }, [ico('check', 18), ' Sí, ya la mandé']),
         h('button', { class: 'sec', type: 'button', onclick: () => conf.replaceChildren() }, 'Todavía no'))));
   } }, [ico('next', 18), ' Enviar']);
+  canal.addEventListener('change', pintar); pintar();
   const herr = [ia.boton, ...extras].filter(Boolean);
-  return h('div', { class: 'envio' }, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), conf);
+  return h('div', { class: 'envio' }, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
 const idAviso = a => 'av-' + a.key.replace(/[^a-z0-9]/gi, '_');
 function tarjetaAviso(a) {
