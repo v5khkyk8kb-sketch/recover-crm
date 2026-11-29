@@ -267,14 +267,35 @@ async function enviarML(e, ta, key, boton) {
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió a Mercado Libre:\n' + err.message); }
 }
+/* WhatsApp (Cloud API): manda directo desde el CRM por la Edge Function whatsapp-enviar (exige tu sesión). Pide confirmación antes.
+   Texto libre solo dentro de las 24 h desde el último mensaje del cliente; fuera de la ventana la función lo rechaza. */
+const hayWA = e => !!(e.telefono || (e.campos && e.campos.meta_whatsapp_id));
+async function enviarWA(e, ta, key, boton) {
+  const texto = ta.value.trim();
+  if (!texto) return toast('Escribí la respuesta primero');
+  if (!confirm('Se manda AHORA por WhatsApp a ' + e.nombre + ':\n\n' + texto + '\n\n¿Enviar?')) return;
+  boton.disabled = true;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    const r = await fetch(CFG.waUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, texto }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || 'WhatsApp no aceptó el mensaje');
+    const f = j.fila || {};
+    S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
+    toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
+  } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
+}
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
   const conf = h('div', { 'aria-live': 'polite' });
   const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
+  const directoWA = () => canal.value === 'whatsapp' && !!db && !!CFG.waUrl && hayWA(e);
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : ' Enviar'); aviso.textContent = directoML() ? 'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : ''; };
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : ' Enviar'); aviso.textContent = directoML() ? 'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Solo dentro de las 24 h desde que el cliente escribió (te pido confirmar antes).' : ''; };
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
     if (directoML()) return enviarML(e, ta, key, enviar);
+    if (directoWA()) return enviarWA(e, ta, key, enviar);
     if (!ta.value.trim()) return toast('Escribí la respuesta primero');
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
     abrirCanal(e, canal.value, ta.value); if (!hay) return;
