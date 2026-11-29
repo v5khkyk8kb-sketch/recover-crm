@@ -102,7 +102,8 @@ label{display:block}label.row{min-height:44px}
 
 /* paneles de datos */
 .filtros{display:grid;grid-template-columns:1fr 1fr;gap:8px}.filtros .full{grid-column:1/-1}
-.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px}
+.kpis + .row,.kpis + .filtrocanal,.kpis + .btn,.kpis + button{margin-top:0}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:14px;box-shadow:var(--shadow);position:relative;overflow:hidden;text-decoration:none;color:var(--text);display:block}
 .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--brand)}
 .kpi.bad::before{background:var(--bad)}.kpi.warn::before{background:var(--warn)}.kpi.ok::before{background:var(--ok)}
