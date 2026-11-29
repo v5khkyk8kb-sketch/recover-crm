@@ -186,3 +186,8 @@ body.login #lateral,body.login #tabs,body.login #menubtn,body.login #velo{displa
 .mas-fila button,.mas-fila .btn,.mas-fila select{min-height:38px;padding:6px 12px;font-size:.9rem;font-weight:600;width:auto}
 @media(max-width:520px){.envio-fila{flex-direction:column}.envio-fila select,.envio-fila .enviar{flex:none;width:100%}}
 .directo{display:block;margin-top:6px}
+
+.modal-wa{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.modal-wa-caja{background:var(--surface);color:var(--text);width:100%;max-width:520px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 24px;display:flex;flex-direction:column;gap:10px}
+.modal-wa-caja h3{margin:0}
+@media (min-width:700px){.modal-wa{align-items:center}.modal-wa-caja{border-radius:16px}}

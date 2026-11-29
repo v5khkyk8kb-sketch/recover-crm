@@ -268,20 +268,68 @@ async function enviarML(e, ta, key, boton) {
   } catch (err) { boton.disabled = false; alert('No se envió a Mercado Libre:\n' + err.message); }
 }
 /* WhatsApp (Cloud API): manda directo desde el CRM por la Edge Function whatsapp-enviar (exige tu sesión). Pide confirmación antes.
-   Texto libre solo dentro de las 24 h desde el último mensaje del cliente; fuera de la ventana la función lo rechaza. */
+   Texto libre solo dentro de las 24 h desde el último mensaje del cliente; fuera de la ventana (o si nunca escribió) solo plantillas aprobadas por Meta:
+   en ese caso se abre el selector de plantillas. */
 const hayWA = e => !!(e.telefono || (e.campos && e.campos.meta_whatsapp_id));
-async function enviarWA(e, ta, key, boton) {
+let PLANT_WA = null;
+async function llamarWA(cuerpo) {
+  const { data: { session } } = await db.auth.getSession();
+  const r = await fetch(CFG.waUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify(cuerpo) });
+  return r.json();
+}
+async function plantillasWA() {
+  if (PLANT_WA) return PLANT_WA;
+  const j = await llamarWA({ accion: 'plantillas' });
+  if (!j.ok) throw new Error(j.error || 'No pude traer las plantillas');
+  return (PLANT_WA = j.plantillas.filter(p => p.soportada));
+}
+/* Ventana para elegir una plantilla y completar sus variables. Devuelve {nombre, idioma, variables, texto} o null si cancelás. */
+function dialogoPlantillaWA(e) {
+  return new Promise(async resolver => {
+    const fondo = h('div', { class: 'modal-wa', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Elegir plantilla de WhatsApp' });
+    const cerrar = v => { fondo.remove(); resolver(v); };
+    const caja = h('div', { class: 'modal-wa-caja' }, h('p', {}, 'Cargando plantillas…'));
+    fondo.append(caja); document.body.append(fondo);
+    let lista;
+    try { lista = await plantillasWA(); } catch (err) { caja.replaceChildren(h('div', { class: 'banner bad' }, err.message), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
+    if (!lista.length) { caja.replaceChildren(h('p', {}, 'No hay plantillas aprobadas todavía. Creá una en el Administrador de WhatsApp de Meta (Plantillas → Administrar plantillas); suele aprobarse en minutos u horas.'), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
+    const sel = h('select', { 'aria-label': 'Plantilla' }, lista.map((p, i) => h('option', { value: i }, p.nombre + ' (' + p.idioma + ')')));
+    const campos = h('div'), vista = h('p', { class: 'cita' }), ir = h('button', { class: 'enviar', type: 'button' }, 'Enviar plantilla');
+    const nombre1 = (e.nombre || '').replace(/^[A-Z]{2,3}\s·\s/, '').split(/\s+/)[0] || '';
+    const pintar = () => {
+      const p = lista[+sel.value], ins = [];
+      for (let k = 1; k <= p.variables; k++) ins.push(h('input', { type: 'text', 'aria-label': 'Variable ' + k, placeholder: 'Variable {{' + k + '}}', value: k === 1 ? nombre1 : '', oninput: ver }));
+      campos.replaceChildren(...ins); ver();
+    };
+    const vals = () => [...campos.querySelectorAll('input')].map(i => i.value.trim());
+    const armar = () => { const p = lista[+sel.value], v = vals(); return p.texto.replace(/\{\{(\d+)\}\}/g, (_, n) => v[n - 1] || '{{' + n + '}}'); };
+    function ver() { vista.textContent = armar(); }
+    sel.addEventListener('change', pintar);
+    ir.onclick = () => { const p = lista[+sel.value], v = vals(); if (v.some(x => !x)) return toast('Completá todas las variables'); cerrar({ nombre: p.nombre, idioma: p.idioma, variables: v, texto: armar() }); };
+    caja.replaceChildren(h('h3', {}, 'Mandar una plantilla de WhatsApp'), h('p', {}, 'Pasaron más de 24 h desde el último mensaje de ' + e.nombre + ' (o nunca escribió): WhatsApp solo deja mandar una plantilla aprobada.'),
+      sel, campos, h('small', {}, 'Así lo va a ver:'), vista, h('div', { class: 'row' }, ir, h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cancelar')));
+    pintar();
+  });
+}
+async function enviarWA(e, ta, key, boton, plantilla) {
   const texto = ta.value.trim();
-  if (!texto) return toast('Escribí la respuesta primero');
-  if (!confirm('Se manda AHORA por WhatsApp a ' + e.nombre + ':\n\n' + texto + '\n\n¿Enviar?')) return;
+  if (!plantilla && !texto) return toast('Escribí la respuesta primero');
+  const que = plantilla ? 'la plantilla "' + plantilla.nombre + '":\n\n' + plantilla.texto : ':\n\n' + texto;
+  if (!confirm('Se manda AHORA por WhatsApp a ' + e.nombre + (plantilla ? ' ' : '') + que + '\n\n¿Enviar?')) return;
   boton.disabled = true;
   try {
-    const { data: { session } } = await db.auth.getSession();
-    const r = await fetch(CFG.waUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, texto }) });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'WhatsApp no aceptó el mensaje');
+    const j = await llamarWA(plantilla ? { empresa_id: e.id, plantilla: { nombre: plantilla.nombre, idioma: plantilla.idioma, variables: plantilla.variables } } : { empresa_id: e.id, texto });
+    if (!j.ok) {
+      if (j.codigo === 'fuera_de_ventana') {   // texto libre no permitido: ofrece plantilla
+        boton.disabled = false;
+        const p = await dialogoPlantillaWA(e);
+        if (p) return enviarWA(e, ta, key, boton, p);
+        return;
+      }
+      throw new Error(j.error || 'WhatsApp no aceptó el mensaje');
+    }
     const f = j.fila || {};
-    S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
+    S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null });
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
@@ -292,7 +340,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
   const directoWA = () => canal.value === 'whatsapp' && !!db && !!CFG.waUrl && hayWA(e);
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : ' Enviar'); aviso.textContent = directoML() ? 'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Solo dentro de las 24 h desde que el cliente escribió (te pido confirmar antes).' : ''; };
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : ' Enviar'); aviso.textContent = directoML() ? 'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas (te pido confirmar antes).' : ''; };
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
     if (directoML()) return enviarML(e, ta, key, enviar);
     if (directoWA()) return enviarWA(e, ta, key, enviar);
