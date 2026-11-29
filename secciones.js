@@ -334,16 +334,37 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
 }
+/* Facebook Messenger / Instagram: responde directo desde el CRM por la Edge Function meta-enviar (exige tu sesión). Pide confirmación.
+   Solo se puede responder a quien escribió primero y dentro de las 24 h desde su último mensaje. */
+const hayMeta = (e, canal) => !!(e.campos && e.campos['meta_' + canal + '_id']);
+async function enviarMeta(e, canal, ta, key, boton) {
+  const texto = ta.value.trim(), nom = CANALES[canal][0];
+  if (!texto) return toast('Escribí la respuesta primero');
+  if (!confirm('Se manda AHORA por ' + nom + ' a ' + e.nombre + ':\n\n' + texto + '\n\n¿Enviar?')) return;
+  boton.disabled = true;
+  try {
+    const { data: { session } } = await db.auth.getSession();
+    const r = await fetch(CFG.metaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, canal, texto }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || nom + ' no aceptó el mensaje');
+    const f = j.fila || {};
+    S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
+    toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
+  } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
+}
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
   const conf = h('div', { 'aria-live': 'polite' });
   const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
   const directoWA = () => canal.value === 'whatsapp' && !!db && !!CFG.waUrl && hayWA(e);
+  const directoMeta = () => (canal.value === 'facebook' || canal.value === 'instagram') && !!db && !!CFG.metaUrl && hayMeta(e, canal.value);
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : ' Enviar'); aviso.textContent = directoML() ? 'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas (te pido confirmar antes).' : ''; };
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : ' Enviar'); aviso.textContent = directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente (te pido confirmar antes).' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas (te pido confirmar antes).' : ''; };
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
     if (directoML()) return enviarML(e, ta, key, enviar);
     if (directoWA()) return enviarWA(e, ta, key, enviar);
+    if (directoMeta()) return enviarMeta(e, canal.value, ta, key, enviar);
     if (!ta.value.trim()) return toast('Escribí la respuesta primero');
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
     abrirCanal(e, canal.value, ta.value); if (!hay) return;
