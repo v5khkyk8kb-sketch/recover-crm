@@ -560,7 +560,8 @@ function vMas(app) {
   if (window.Notification) {
     const est = h('small', {}, 'Estado: ' + ({ granted: 'activados', denied: 'bloqueados en el navegador', default: 'sin activar' }[Notification.permission] || ''));
     app.append(h('h2', {}, 'Avisos'), h('div', { class: 'card' }, h('p', {}, 'Un aviso del sistema cuando llega un mensaje nuevo y no tenés la app a la vista. Funciona con la app abierta (en otra pestaña o en segundo plano). Con la app cerrada no llegan avisos todavía.'),
-      h('button', { class: 'sec', onclick: async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); ruta(); } }, 'Activar avisos de mensajes nuevos'), est));
+      h('button', { class: 'sec', onclick: async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); if (r === 'granted') await suscribirPush(true); ruta(); } }, 'Activar avisos de mensajes nuevos'), est,
+      h('small', {}, 'Con la app cerrada: ' + (S.pushOk === true ? 'activado en este dispositivo ✅' : S.pushOk === false ? 'no se pudo activar' : 'se activa junto con los avisos'))));
   }
   app.append(h('h2', {}, 'Informe de migración'), h('div', { class: 'card' }, h('pre', {}, seed.informe)));
   app.append(h('h2', {}, 'Registro de actividad'), h('div', { class: 'card' }, S.auditoria.length ? S.auditoria.slice(-25).reverse().map(a => h('div', {}, h('small', {}, a.cuando + ' · ' + a.accion + ' #' + a.id + ' · ' + a.cambios.join(', ')))) : h('small', {}, 'Todavía no hiciste cambios.')));
@@ -622,6 +623,21 @@ function activarTiempoReal() {
   window.addEventListener('hashchange', () => { hayNuevoSinPintar = false; });
 }
 
+/* ---------- avisos push (app cerrada) ---------- */
+const b64aBytes = t => { const p = '='.repeat((4 - t.length % 4) % 4), r = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function suscribirPush(avisar) {
+  try {
+    if (!db || !CFG.vapid || !('serviceWorker' in navigator) || !('PushManager' in window)) { S.pushOk = false; if (avisar) toast('Este navegador no soporta avisos con la app cerrada (en iPhone hay que instalar la app en el inicio)'); return false; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(CFG.vapid) });
+    const j = sub.toJSON();
+    const { error } = await db.from('push_suscripciones').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, dispositivo: (navigator.userAgent || '').slice(0, 120) }, { onConflict: 'endpoint' });
+    if (error) throw error;
+    S.pushOk = true; if (avisar) toast('Avisos con la app cerrada activados'); return true;
+  } catch (e) { console.error('push', e); S.pushOk = false; if (avisar) toast('No se pudo activar: ' + (e.message || e)); return false; }
+}
+
 /* ---------- arranque ---------- */
 (async function () {
   if (CFG.url && CFG.key && window.supabase) {
@@ -640,5 +656,5 @@ function activarTiempoReal() {
     $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · modo local';
   }
   window.addEventListener('hashchange', ruta); ruta();
-  if (db) activarTiempoReal();
+  if (db) { activarTiempoReal(); if (window.Notification && Notification.permission === 'granted') suscribirPush(false); }
 })();
