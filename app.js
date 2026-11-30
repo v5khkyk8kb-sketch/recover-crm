@@ -557,6 +557,11 @@ function vMas(app) {
   const tc = h('input', { type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
   app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'),
     h('label', {}, 'Tipo de cambio USD → pesos (para costo y ganancia de saunas)'), tc));
+  if (window.Notification) {
+    const est = h('small', {}, 'Estado: ' + ({ granted: 'activados', denied: 'bloqueados en el navegador', default: 'sin activar' }[Notification.permission] || ''));
+    app.append(h('h2', {}, 'Avisos'), h('div', { class: 'card' }, h('p', {}, 'Un aviso del sistema cuando llega un mensaje nuevo y no tenés la app a la vista. Funciona con la app abierta (en otra pestaña o en segundo plano). Con la app cerrada no llegan avisos todavía.'),
+      h('button', { class: 'sec', onclick: async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); ruta(); } }, 'Activar avisos de mensajes nuevos'), est));
+  }
   app.append(h('h2', {}, 'Informe de migración'), h('div', { class: 'card' }, h('pre', {}, seed.informe)));
   app.append(h('h2', {}, 'Registro de actividad'), h('div', { class: 'card' }, S.auditoria.length ? S.auditoria.slice(-25).reverse().map(a => h('div', {}, h('small', {}, a.cuando + ' · ' + a.accion + ' #' + a.id + ' · ' + a.cambios.join(', ')))) : h('small', {}, 'Todavía no hiciste cambios.')));
   if (db) return app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Conectado a la base (Supabase): lo que cambiás se ve en la PC y en el celular.'), h('button', { class: 'sec', onclick: async () => { await db.auth.signOut(); location.reload(); } }, 'Cerrar sesión')));
@@ -587,7 +592,12 @@ async function refrescarMensajes() {
     if (!nuevos.length && !cambioSin) return;
     S.mensajes = deBase.concat(locales); if (sinAsignar) S.sinAsignar = sinAsignar;
     const entrantes = nuevos.filter(m => m.direccion === 'in');
-    if (entrantes.length) { const e = POR_ID.get(entrantes[entrantes.length - 1].empresa_id); toast('Mensaje nuevo' + (e ? ' de ' + e.nombre : '')); }
+    if (entrantes.length) {
+      const e = POR_ID.get(entrantes[entrantes.length - 1].empresa_id), quien = e ? e.nombre : 'un cliente';
+      toast('Mensaje nuevo' + (e ? ' de ' + e.nombre : ''));
+      // aviso del sistema solo si no estás mirando la app (hay que activarlo antes en Más → Avisos)
+      try { if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Recover CRM', { body: 'Mensaje nuevo de ' + quien, icon: 'icon-192.png', tag: 'mensaje-nuevo' }); } catch (_) {}
+    }
     if (escribiendo()) { hayNuevoSinPintar = true; return; }                 // no te piso lo que estás escribiendo
     const y = window.scrollY; ruta(); window.scrollTo(0, y);
   } catch (err) { console.error('tiempo real', err); }
