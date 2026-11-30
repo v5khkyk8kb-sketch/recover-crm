@@ -124,10 +124,11 @@ function claudioDesdeBase(filas, config, local) {
   }
   return c;
 }
+const EMP_COLS = 'id,nombre,rubro,departamento,localidad,direccion,telefono,telefono_tipo,telefonos_extra,instagram,email,emails_extra,web,google_maps,resenas,prioridad,origen,etapa,canales_usados,primer_contacto,ultimo_contacto,notas,historial_resumen,no_contactar,no_contactar_motivo,no_contactar_fecha,cliente,segmento_gabriel,sin_whatsapp,mail_invalido,etiquetas,nombres_fusionados,valor_estimado,campos';
 async function cargarDesdeBase() {
   $('#app').replaceChildren(esqueleto(4));
   const [empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar] = await Promise.all([
-    traerTodo('empresas', 'id,nombre,rubro,departamento,localidad,direccion,telefono,telefono_tipo,telefonos_extra,instagram,email,emails_extra,web,google_maps,resenas,prioridad,origen,etapa,canales_usados,primer_contacto,ultimo_contacto,notas,historial_resumen,no_contactar,no_contactar_motivo,no_contactar_fecha,cliente,segmento_gabriel,sin_whatsapp,mail_invalido,etiquetas,nombres_fusionados,valor_estimado,campos'),
+    traerTodo('empresas', EMP_COLS),
     traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').catch(() => null)]);
   const fecha = v => v && String(v).replace('T', ' ').slice(0, 16);
   seed = { empresas: empresas.map(e => sinNulos({ ...e, primer_contacto: fecha(e.primer_contacto), ultimo_contacto: fecha(e.ultimo_contacto) })), mensajes: [], tareas: [], etapas: [],
@@ -562,6 +563,54 @@ function vMas(app) {
     h('button', { class: 'bad', onclick: () => { if (confirm('Esto borra TUS cambios locales y vuelve a los datos migrados. ¿Seguro?')) { localStorage.removeItem(KEY); location.reload(); } } }, 'Borrar mis cambios locales')));
 }
 
+/* ---------- tiempo real: los mensajes nuevos aparecen solos, sin recargar ---------- */
+let refrescando = false, repetir = false, hayNuevoSinPintar = false;
+const fechaCorta = v => v && String(v).replace('T', ' ').slice(0, 16);
+const escribiendo = () => { const a = document.activeElement; return !!a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.type !== 'checkbox' && !!(a.value || '').trim(); };
+async function refrescarMensajes() {
+  if (!db) return;
+  if (refrescando) { repetir = true; return; }
+  refrescando = true;
+  try {
+    const [msgs, sinAsignar] = await Promise.all([traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('mensajes_sin_asignar', '*', 'id').catch(() => null)]);
+    const conocidos = new Set(S.mensajes.map(m => String(m.id)));
+    const nuevos = msgs.filter(m => !conocidos.has(String(m.id)));
+    if (nuevos.some(m => m.empresa_id && !POR_ID.has(m.empresa_id))) {      // llegó alguien que todavía no estaba en la lista
+      const emp = await traerTodo('empresas', EMP_COLS);
+      seed.empresas = emp.map(e => sinNulos({ ...e, primer_contacto: fechaCorta(e.primer_contacto), ultimo_contacto: fechaCorta(e.ultimo_contacto) })); armar();
+    }
+    const deBase = msgs.map(m => ({ ...m, fecha: fechaCorta(m.fecha) }));
+    deBase.forEach(m => VISTO.mensajes.set(String(m.id), JSON.stringify(aFila('mensajes', m))));
+    const locales = S.mensajes.filter(m => typeof m.id !== 'number' && !deBase.some(d => d.empresa_id === m.empresa_id && d.direccion === m.direccion && (d.resumen || '') === (m.resumen || '')));
+    const cambioSin = sinAsignar && JSON.stringify(sinAsignar) !== JSON.stringify(S.sinAsignar);
+    if (!nuevos.length && !cambioSin) return;
+    S.mensajes = deBase.concat(locales); if (sinAsignar) S.sinAsignar = sinAsignar;
+    const entrantes = nuevos.filter(m => m.direccion === 'in');
+    if (entrantes.length) { const e = POR_ID.get(entrantes[entrantes.length - 1].empresa_id); toast('Mensaje nuevo' + (e ? ' de ' + e.nombre : '')); }
+    if (escribiendo()) { hayNuevoSinPintar = true; return; }                 // no te piso lo que estás escribiendo
+    const y = window.scrollY; ruta(); window.scrollTo(0, y);
+  } catch (err) { console.error('tiempo real', err); }
+  finally { refrescando = false; if (repetir) { repetir = false; refrescarMensajes(); } }
+}
+function activarTiempoReal() {
+  let t = null;
+  const pedir = () => { clearTimeout(t); t = setTimeout(refrescarMensajes, 400); };
+  db.channel('mensajes-en-vivo')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'mensajes' }, pedir)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'mensajes_sin_asignar' }, pedir)
+    .subscribe();
+  // Red de seguridad: si se corta la conexión en vivo (celular dormido, wifi), al volver o cada 30 s se pone al día.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pedir(); });
+  window.addEventListener('online', pedir); window.addEventListener('focus', pedir);
+  setInterval(async () => {                         // chequeo barato: solo mira el último id; si cambió, recién ahí trae todo
+    if (document.hidden || refrescando) return;
+    const { data } = await db.from('mensajes').select('id').order('id', { ascending: false }).limit(1);
+    const ult = Math.max(0, ...S.mensajes.map(m => typeof m.id === 'number' ? m.id : 0));
+    if (data && data[0] && data[0].id > ult) refrescarMensajes();
+  }, 30000);
+  window.addEventListener('hashchange', () => { hayNuevoSinPintar = false; });
+}
+
 /* ---------- arranque ---------- */
 (async function () {
   if (CFG.url && CFG.key && window.supabase) {
@@ -580,4 +629,5 @@ function vMas(app) {
     $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · modo local';
   }
   window.addEventListener('hashchange', ruta); ruta();
+  if (db) activarTiempoReal();
 })();

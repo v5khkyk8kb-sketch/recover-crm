@@ -246,7 +246,6 @@ async function enviarML(e, ta, key, boton) {
   const obj = mlObjetivo(e), texto = ta.value.trim();
   if (!obj) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
   if (!texto) return toast('Escribí la respuesta primero');
-  if (!confirm('Se manda AHORA por Mercado Libre a ' + e.nombre + ':\n\n' + texto + '\n\n¿Enviar?')) return;
   boton.disabled = true;
   try {
     const { data: { session } } = await db.auth.getSession();
@@ -315,7 +314,6 @@ async function enviarWA(e, ta, key, boton, plantilla) {
   const texto = ta.value.trim();
   if (!plantilla && !texto) return toast('Escribí la respuesta primero');
   const que = plantilla ? 'la plantilla "' + plantilla.nombre + '":\n\n' + plantilla.texto : ':\n\n' + texto;
-  if (!confirm('Se manda AHORA por WhatsApp a ' + e.nombre + (plantilla ? ' ' : '') + que + '\n\n¿Enviar?')) return;
   boton.disabled = true;
   try {
     const j = await llamarWA(plantilla ? { empresa_id: e.id, plantilla: { nombre: plantilla.nombre, idioma: plantilla.idioma, variables: plantilla.variables } } : { empresa_id: e.id, texto });
@@ -340,7 +338,6 @@ const hayMeta = (e, canal) => !!(e.campos && e.campos['meta_' + canal + '_id']);
 async function enviarMeta(e, canal, ta, key, boton) {
   const texto = ta.value.trim(), nom = CANALES[canal][0];
   if (!texto) return toast('Escribí la respuesta primero');
-  if (!confirm('Se manda AHORA por ' + nom + ' a ' + e.nombre + ':\n\n' + texto + '\n\n¿Enviar?')) return;
   boton.disabled = true;
   try {
     const { data: { session } } = await db.auth.getSession();
@@ -360,7 +357,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const directoWA = () => canal.value === 'whatsapp' && !!db && !!CFG.waUrl && hayWA(e);
   const directoMeta = () => (canal.value === 'facebook' || canal.value === 'instagram') && !!db && !!CFG.metaUrl && hayMeta(e, canal.value);
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : ' Enviar'); aviso.textContent = directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente (te pido confirmar antes).' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM (te pido confirmar antes).' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas (te pido confirmar antes).' : ''; };
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : ' Enviar'); aviso.textContent = directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
     if (directoML()) return enviarML(e, ta, key, enviar);
     if (directoWA()) return enviarWA(e, ta, key, enviar);
@@ -373,6 +370,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
         h('button', { class: 'sec', type: 'button', onclick: () => conf.replaceChildren() }, 'Todavía no'))));
   } }, [ico('next', 18), ' Enviar']);
   canal.addEventListener('change', pintar); pintar();
+  ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && matchMedia('(pointer:fine)').matches) { ev.preventDefault(); enviar.click(); } });
   const herr = [ia.boton, ...extras].filter(Boolean);
   return h('div', { class: 'envio' }, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
