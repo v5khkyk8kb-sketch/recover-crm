@@ -224,6 +224,7 @@ function ruta() {
   if (window.marcarMenu) marcarMenu(v);
   const app = $('#app'); app.replaceChildren();
   (VISTAS[v] || vHoy)(app, arg); window.scrollTo(0, 0);
+  if (window.actualizarTitulo) actualizarTitulo();
 }
 const chips = e => [
   e.no_contactar && h('span', { class: 'chip nc' }, 'No contactar'), e.cliente && h('span', { class: 'chip cli' }, 'Cliente'),

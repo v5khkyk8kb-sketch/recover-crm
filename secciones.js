@@ -419,7 +419,7 @@ function listaHilos(sel) {
   const caja = h('div', { class: 'izq' }), lista = h('div'), info = h('small', { class: 'sp' });
   caja.append(h('div', { class: 'row filtrocanal' }, CANALES_BANDEJA.map(k =>
     h('button', { class: k === bandCanal ? '' : 'sec', onclick: () => { bandCanal = k; bandPag = 1; ruta(); } }, k === 'todos' ? null : icCanal(k), (k === 'todos' ? 'Todos' : CANALES[k][0]) + ' ' + cuenta(k)))));
-  if (['facebook', 'tiktok'].includes(bandCanal)) caja.append(h('div', { class: 'banner info' }, `${CANALES[bandCanal][0]} todavía no está conectado. ` + (bandCanal === 'tiktok' ? 'TikTok no tiene API abierta para mensajes directos: se atiende desde la app de TikTok y se anota acá. Comentarios y leads de anuncios sí se pueden integrar.' : 'Se conecta junto con Instagram (Meta) en la Fase 2.')));
+  if (bandCanal === 'tiktok') caja.append(h('div', { class: 'banner info' }, 'TikTok no tiene API abierta para mensajes directos: se atiende desde la app de TikTok y se anota acá. Comentarios y leads de anuncios sí se pueden integrar.'));
   const q = h('input', { type: 'search', placeholder: 'Buscar cliente, @instagram o texto', value: bandQ, oninput: ev => { bandQ = ev.target.value; bandPag = 1; pintar(); } });
   const solo = h('input', { type: 'checkbox', style: 'width:auto', checked: bandSolo, onchange: ev => { bandSolo = ev.target.checked; bandPag = 1; pintar(); } });
   caja.append(q, h('div', { class: 'row' }, h('label', { class: 'row' }, solo, 'Solo sin responder'), info), lista);
@@ -441,7 +441,7 @@ function listaHilos(sel) {
 function vBandeja(app) {
   const sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Bandeja'), h('small', {}, sinR + ' esperan respuesta')));
-  app.append(h('div', { class: 'banner info' }, 'Hoy la bandeja muestra el historial que ya tenías y lo que anotás. Los mensajes nuevos de WhatsApp, Instagram, Facebook y TikTok van a entrar solos cuando se conecten (Fase 2).'));
+  app.append(h('small', { class: 'directo' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
 const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [fmtF(m.fecha), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
@@ -465,7 +465,7 @@ function vHilo(app, id) {
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card' }, ta));
   else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, 'Enviar abre el canal con el texto y te pregunta si lo mandaste. Mandar sin salir del CRM llega cuando se conecten los canales.')));
+    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá (Enter en la compu). Los demás canales abren la app con el texto y te preguntan si lo mandaste.')));
 }
 
 /* mails */
@@ -539,7 +539,7 @@ function vInstagram(app) {
   app.append(h('h3', {}, 'DMs por día (últimos 14)'), h('div', { class: 'card' }, dias14.map(d => { const n = por[d] || 0; return h('div', { class: 'barra' }, h('small', {}, fmtF(d).slice(0, 5)), h('div', { class: 'tira' }, h('i', { class: n > ALTO ? 'mal' : n > LIM ? 'ojo' : '', style: 'width:' + Math.round(n / max * 100) + '%' })), h('small', {}, n)); }),
     h('small', {}, 'Instagram limita los DMs en frío: más de ~15 a 20 por día arriesga la cuenta. Rojo = te pasaste.')));
   app.append(h('h3', {}, 'Respondieron por Instagram'), ...(resp.length ? resp.slice(0, 10).map(x => h('a', { class: 'card item', href: '#/hilo/' + x.e.id }, h('b', {}, x.e.nombre), h('small', {}, (x.ult.resumen || '').slice(0, 90)))) : [h('p', { class: 'vacio' }, 'Nadie esperando')]));
-  app.append(h('h3', {}, 'Publicaciones y métricas'), conectar('Instagram (publicaciones, alcance, seguidores)', ['Vincular @recover.uy_ a una página de Facebook (hoy no está vinculada).', 'Crear la app en Meta for Developers y pedir permisos de mensajes y contenido.', 'Cargar el token en el gestor de secretos; el CRM avisa antes de que venza (60 días).'], 'Fase 2 y 4'));
+  app.append(h('h3', {}, 'Publicaciones y métricas'), conectar('Instagram (publicaciones, alcance, seguidores)', ['Los mensajes ya están conectados (@recover.uy_ vinculada a la Página y a la app).', 'Falta pedir permisos de contenido y estadísticas (publicaciones, alcance, seguidores) en la app de Meta.', 'Cargar el token en el gestor de secretos; el CRM avisa antes de que venza (60 días).'], 'Fase 2 y 4'));
 }
 function conectar(nombre, pasos, fase) {
   return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, nombre), h('span', { class: 'chip gab' }, 'Sin conectar · ' + fase)), h('small', {}, 'Para conectarlo:'), h('ol', {}, pasos.map(p => h('li', {}, p))));
@@ -590,3 +590,6 @@ function franjaClaudio() {
 }
 
 Object.assign(VISTAS, { claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
+
+/* número de mensajes esperando respuesta en el título de la pestaña (se ve aunque estés en otra pestaña) */
+function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'Recover CRM'; } catch (e) {} }
