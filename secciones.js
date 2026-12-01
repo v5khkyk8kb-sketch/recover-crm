@@ -280,7 +280,7 @@ async function plantillasWA() {
   if (PLANT_WA) return PLANT_WA;
   const j = await llamarWA({ accion: 'plantillas' });
   if (!j.ok) throw new Error(j.error || 'No pude traer las plantillas');
-  return (PLANT_WA = j.plantillas.filter(p => p.soportada));
+  return (PLANT_WA = j.plantillas.filter(p => p.soportada && p.nombre !== 'hello_world'));   // hello_world de Meta no sirve en el número real
 }
 /* Ventana para elegir una plantilla y completar sus variables. Devuelve {nombre, idioma, variables, texto} o null si cancelás. */
 function dialogoPlantillaWA(e) {
@@ -316,7 +316,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
   const que = plantilla ? 'la plantilla "' + plantilla.nombre + '":\n\n' + plantilla.texto : ':\n\n' + texto;
   boton.disabled = true;
   try {
-    const j = await llamarWA(plantilla ? { empresa_id: e.id, plantilla: { nombre: plantilla.nombre, idioma: plantilla.idioma, variables: plantilla.variables } } : { empresa_id: e.id, texto });
+    const j = await llamarWA(plantilla ? { empresa_id: e.id, plantilla: { nombre: plantilla.nombre, idioma: plantilla.idioma, variables: plantilla.variables, texto: plantilla.texto } } : { empresa_id: e.id, texto });
     if (!j.ok) {
       if (j.codigo === 'fuera_de_ventana') {   // texto libre no permitido: ofrece plantilla
         boton.disabled = false;
