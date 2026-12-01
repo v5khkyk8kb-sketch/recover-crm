@@ -256,7 +256,8 @@ async function enviarML(e, ta, key, boton) {
     if (obj.externo_id[0] === 'q') {   // pregunta: se guarda con el mismo id que usa la sincronización (a:ID), así no se duplica
       const ins = await db.from('mensajes').insert(fila).select('id').single();
       if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
-      S.mensajes.push({ id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id });
+      if (!ins.data || !S.mensajes.some(m => String(m.id) === String(ins.data.id)))
+        S.mensajes.push({ id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id });
     } else {   // chat de una compra: la sincronización (cada 30 min) trae el mensaje real con su id; acá solo se marca resuelto para no duplicarlo en la base
       const loc = { id: 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: null };
       VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
@@ -327,7 +328,8 @@ async function enviarWA(e, ta, key, boton, plantilla) {
       throw new Error(j.error || 'WhatsApp no aceptó el mensaje');
     }
     const f = j.fila || {};
-    S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null });
+    if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
+      S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null });
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
@@ -345,7 +347,8 @@ async function enviarMeta(e, canal, ta, key, boton) {
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || nom + ' no aceptó el mensaje');
     const f = j.fila || {};
-    S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
+    if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
+      S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }

@@ -55,10 +55,11 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
   return el;
 }
-const hoy = () => new Date().toISOString().slice(0, 10);
+const hoy = () => ahora().slice(0, 10);   // fecha local del dispositivo (no UTC: después de las 21 h en Uruguay UTC daría mañana)
 const sumar = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const ahora = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2200); }
+let toastT = null;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), /no se guard|error|falt|inv[aá]lid/i.test(t) ? 5000 : 2200); }
 const fmtF = f => { if (!f) return ''; const [a, m, d] = f.slice(0, 10).split('-'); return `${d}/${m}/${a}`; };
 const dias = f => Math.round((new Date(hoy() + 'T12:00:00') - new Date(f.slice(0, 10) + 'T12:00:00')) / 864e5);
 
@@ -201,6 +202,7 @@ function moverEtapa(e, etapa) {
   if (etapa === 'Perdido') {
     const motivo = (prompt('Motivo de pérdida (obligatorio):') || '').trim();
     if (!motivo) return toast('Sin motivo no se puede marcar como Perdido');
+    S.tareas.forEach(t => { if (t.empresa_id === e.id && !t.hecha) t.hecha = true; });   // un perdido no deja seguimientos pendientes
     cambiar(e.id, { etapa, no_contactar: true, no_contactar_motivo: motivo, no_contactar_fecha: hoy() });
     nota(e.id, 'nota', 'interno', 'Pasó a Perdido: ' + motivo);
     return toast('Perdido guardado y bloqueado para envíos');
@@ -417,15 +419,16 @@ function textoCotizacion(e, c) {
     `Total: ${pesos(r.total)}`, c.entrega ? 'Entrega: ' + c.entrega : null, c.pago ? 'Pago: ' + c.pago : null,
     c.nota || null, '', '¿Te lo confirmo así?'].filter(x => x !== null).join('\n');
 }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 function imprimir(e, c) {
   const r = calcular(c.items, c.desc), w = window.open('', '_blank'); if (!w) return toast('Permití las ventanas emergentes para el PDF');
-  const fila = l => `<tr><td>${l.q}</td><td>${l.prod.n}</td><td>${pesos(l.prod.p)}</td><td>${pesos(l.sub)}</td></tr>`;
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>Presupuesto Recover - ${e.nombre}</title>
+  const fila = l => `<tr><td>${esc(l.q)}</td><td>${esc(l.prod.n)}</td><td>${pesos(l.prod.p)}</td><td>${pesos(l.sub)}</td></tr>`;
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Presupuesto Recover - ${esc(e.nombre)}</title>
 <style>body{font:14px system-ui,sans-serif;margin:40px;color:#14212b}h1{color:#0b3a5b;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td,th{border-bottom:1px solid #dbe4ec;padding:8px;text-align:left}.t{font-size:18px;font-weight:700}small{color:#64748b}</style>
 <h1>Recover</h1><small>Ice baths y saunas para recuperación</small><h2>Presupuesto</h2>
-<p><b>${e.nombre}</b><br>${fmtF(c.fecha)}</p><table><tr><th>Cant.</th><th>Producto</th><th>Precio</th><th>Subtotal</th></tr>${r.lineas.map(fila).join('')}</table>
+<p><b>${esc(e.nombre)}</b><br>${fmtF(c.fecha)}</p><table><tr><th>Cant.</th><th>Producto</th><th>Precio</th><th>Subtotal</th></tr>${r.lineas.map(fila).join('')}</table>
 ${r.desc ? `<p>Subtotal: ${pesos(r.bruto)}<br>Descuento por volumen (${r.desc}%): -${pesos(r.bruto - r.total)}</p>` : ''}
-<p class="t">Total: ${pesos(r.total)}</p><p>${c.entrega ? 'Entrega: ' + c.entrega + '<br>' : ''}${c.pago ? 'Pago: ' + c.pago : ''}</p>${c.nota ? `<p>${c.nota}</p>` : ''}
+<p class="t">Total: ${pesos(r.total)}</p><p>${c.entrega ? 'Entrega: ' + esc(c.entrega) + '<br>' : ''}${c.pago ? 'Pago: ' + esc(c.pago) : ''}</p>${c.nota ? `<p>${esc(c.nota)}</p>` : ''}
 <small>Precios en pesos uruguayos. Presupuesto válido por 7 días, sujeto a stock.</small><script>print()<\/script>`);
   w.document.close();
 }
@@ -462,7 +465,7 @@ function vCotizar(app, arg) {
       h('div', { class: 'row' },
         h('button', { onclick: () => {
           if (!r.lineas.length) return toast('Agregá al menos un producto');
-          S.cotizaciones.push({ id: 'c' + Date.now(), empresa_id: e.id, fecha: hoy(), ...JSON.parse(JSON.stringify(C)), desc: r.desc, total: r.total }); guardar();
+          S.cotizaciones.push({ ...JSON.parse(JSON.stringify(C)), id: 'c' + Date.now(), empresa_id: e.id, fecha: hoy(), desc: r.desc, total: r.total }); guardar();
           cambiar(e.id, { valor_estimado: r.total }); nota(e.id, 'nota', 'interno', 'Cotización: ' + resumenItems(C.items) + ' — ' + pesos(r.total));
           if (ETAPAS.indexOf(e.etapa) < ETAPAS.indexOf('Cotización')) moverEtapa(POR_ID.get(e.id), 'Cotización');
           toast('Cotización guardada'); location.hash = '#/empresa/' + e.id; } }, 'Guardar cotización'),
@@ -479,7 +482,8 @@ function registrarVenta(e, C, r) {
   if (!r.lineas.length) return toast('Agregá al menos un producto');
   const dir = prompt('Dirección de entrega (o "retiro"):', e.direccion || ''); if (dir === null) return;
   const ciudad = prompt('Ciudad:', e.localidad || e.departamento || ''); if (ciudad === null) return;
-  const total = +(prompt('Total cobrado (pesos):', Math.round(r.total)) || r.total);
+  const totalTxt = prompt('Total cobrado (pesos):', Math.round(r.total)); if (totalTxt === null) return;
+  const limpio = String(totalTxt).replace(/[^\d.,]/g, ''), total = totalTxt.trim() ? +(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : limpio.replace(',', '.')) : r.total;   // acepta $3.950, 3950 o 3950,50 if (!isFinite(total) || total <= 0) return toast('Total inválido');
   const costo = costoDe(C.items);
   S.ventas.push({ id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
     items: JSON.parse(JSON.stringify(C.items.filter(i => PROD[i.c] && i.q > 0))), total, pago: C.pago, entrega: C.entrega,
