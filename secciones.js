@@ -580,12 +580,41 @@ function conectar(nombre, pasos, fase) {
 }
 
 /* meta ads: no hay datos reales todavía, no se inventan */
+let adsDias = 30;
 function vMeta(app) {
-  app.append(h('h2', {}, 'Meta Ads'), h('div', { class: 'banner info' }, 'Todavía no está conectado: no te muestro números inventados. Cuando se conecte vas a ver acá cada campaña.'));
-  app.append(h('div', { class: 'kpis' }, ['Gasto', 'Alcance', 'Leads', 'Costo por lead'].map(k => h('div', { class: 'kpi' }, h('b', {}, '—'), h('small', {}, k)))));
-  app.append(conectar('Meta Ads · cuenta "Joaquin Recover"', ['Crear la app en Meta for Developers (la misma de Instagram) y pedir el permiso de lectura de anuncios (ads_read).', 'Autorizar la cuenta publicitaria y guardar el token en el gestor de secretos.', 'Etiquetar los anuncios con UTM para saber de qué campaña vino cada lead.'], 'Fase 5'));
-  app.append(h('div', { class: 'card' }, h('b', {}, 'Regla fija'), h('p', {}, 'El CRM nunca cambia inversión ni presupuesto sin tu confirmación explícita en el panel; cada cambio queda registrado. Pausar, editar textos y crear anuncios también pedirán tu OK.')));
-  app.append(h('small', {}, 'Mercado Ads, Google Ads y TikTok Ads se suman en esta misma sección.'));
+  const zona = h('div', { 'aria-live': 'polite' }, h('p', { class: 'vacio' }, 'Cargando campañas…'));
+  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { adsDias = +ev.target.value; zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando campañas…')); cargarAds(zona); } }, [7, 14, 30, 90].map(d => h('option', { value: d, selected: d === adsDias }, 'Últimos ' + d + ' días')));
+  app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Meta Ads'), sel), zona,
+    h('div', { class: 'card' }, h('b', {}, 'Regla fija'), h('p', {}, 'Este panel solo lee. El CRM nunca cambia inversión ni presupuesto sin tu confirmación explícita; pausar, editar textos y crear anuncios también pedirán tu OK.')),
+    h('small', {}, 'Mercado Ads, Google Ads y TikTok Ads se suman en esta misma sección.'));
+  cargarAds(zona);
+}
+async function cargarAds(zona) {
+  const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando campañas…')); cargarAds(zona); } }, 'Reintentar'));
+  if (!db || !CFG.adsUrl) return falla('Las campañas necesitan la base conectada.');
+  try {
+    const tokenSes = await tokenSesion();
+    const r = await fetch(CFG.adsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ dias: adsDias }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) return falla(r.status === 404 ? 'Todavía no está desplegada la función meta-ads-metricas.' : (j.error || 'Error ' + r.status));
+    const mon = j.cuenta.moneda || '', n = x => x == null ? '–' : Number(x).toLocaleString('es-UY', { maximumFractionDigits: 0 });
+    const plata = x => x == null ? '–' : mon + ' ' + Number(x).toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const t = j.totales, res = t.conversaciones + t.leads;
+    const maxDia = Math.max(1, ...j.por_dia.map(d => d.gasto));
+    const ETQ = { ACTIVE: ['Activa', 'cli'], PAUSED: ['Pausada', 'gab'], CAMPAIGN_PAUSED: ['Pausada', 'gab'], ARCHIVED: ['Archivada', 'gab'], WITH_ISSUES: ['Con problemas', 'nc'], IN_PROCESS: ['En revisión', 'gab'] };
+    const fila = c => { const [et, tono] = ETQ[c.estado] || [c.estado || '', 'gab'];
+      return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, c.nombre || '(sin nombre)'), et ? h('span', { class: 'chip ' + tono }, et) : null),
+        h('small', {}, 'Gasto ' + plata(c.gasto) + ' · alcance ' + n(c.alcance) + ' · clics ' + n(c.clics) + ' · CTR ' + c.ctr.toFixed(2).replace('.', ',') + '%'),
+        h('small', {}, (c.conversaciones ? n(c.conversaciones) + ' conversaciones' : '') + (c.conversaciones && c.leads ? ' · ' : '') + (c.leads ? n(c.leads) + ' leads' : '') + (c.costo_resultado != null ? ' · ' + plata(c.costo_resultado) + ' por resultado' : (!c.conversaciones && !c.leads ? 'Sin resultados registrados' : '')))); };
+    zona.replaceChildren(...[
+      h('small', {}, j.cuenta.nombre + ' · ' + mon + (j.otras_cuentas ? ' · hay ' + j.otras_cuentas + ' cuenta(s) más que no se muestran' : '')),
+      h('div', { class: 'kpis' }, kpi(plata(t.gasto), 'gasto'), kpi(n(t.alcance), 'alcance'), kpi(n(res), 'resultados (conversaciones + leads)'), kpi(plata(t.costo_resultado), 'costo por resultado')),
+      j.por_dia.length ? h('h3', {}, 'Gasto por día') : null,
+      j.por_dia.length ? h('div', { class: 'card' }, j.por_dia.slice(-30).map(d => h('div', { class: 'barra pl' }, h('small', {}, fmtF(d.fecha).slice(0, 5)), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(d.gasto / maxDia * 100) + '%' })), h('small', {}, plata(d.gasto))))) : null,
+      h('h3', {}, 'Campañas'),
+      ...(j.campanas.length ? j.campanas.map(fila) : [h('p', { class: 'vacio' }, 'No hubo gasto en este período.')]),
+      h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min. Los resultados salen de lo que Meta registra: conversaciones de mensajes iniciadas y leads.')].filter(Boolean));
+  } catch (err) { falla(err.message || String(err)); }
 }
 
 /* ---------- menú lateral ---------- */
