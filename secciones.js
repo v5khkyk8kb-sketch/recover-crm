@@ -621,7 +621,7 @@ async function cargarAds(zona) {
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
-  ['CRM', [['contactos', 'users', 'Contactos'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
+  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['mas', 'sliders', 'Más y ajustes']]]];
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama' };
@@ -655,7 +655,47 @@ function franjaClaudio() {
     ...av.map(a => { const e = POR_ID.get(a.emp); return h('a', { class: 'item', href: '#/hilo/' + (e ? e.id : ''), style: 'padding:8px 0;border-top:1px solid var(--border);margin-top:8px' }, h('div', { class: 'row' }, chipP(a.p), h('b', { class: 'sp' }, e ? e.nombre : a.texto)), h('small', {}, a.razon)); }));
 }
 
-Object.assign(VISTAS, { claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
+/* ---------- Fase 6: prospección (cola del día, embudo, respuesta por rubro). No envía nada solo: cada contacto lo mandás vos. ---------- */
+const TOPE_IG = 15, TOPE_MAIL = 95;
+let prospRubro = '', prospCanal = 'todos';
+const respondio = e => ['Respondió', 'Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'].includes(e.etapa);
+const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0;
+const canalFrio = e => (e.email && !e.mail_invalido) ? 'mail' : e.instagram ? 'instagram' : (e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp) ? 'whatsapp' : null;
+function vProspeccion(app) {
+  const base = EMP.filter(e => atendible(e) && !e.cliente);
+  const leads = base.filter(e => e.etapa === 'Lead' && !contactado(e));
+  const cont = base.filter(contactado), resp = cont.filter(respondio);
+  const ms = todosMsgs(), hace24 = Date.now() - 864e5;
+  const ult = canal => ms.filter(m => m.canal === canal && dirEf(m) === 'out' && m.fecha && new Date(m.fecha.replace(' ', 'T')).getTime() > hace24).length;
+  const igHoy = ms.filter(m => m.canal === 'instagram' && dirEf(m) === 'out' && m.fecha && m.fecha.slice(0, 10) === hoy()).length, mail24 = ult('mail');
+  app.append(h('h2', {}, 'Prospección'),
+    h('div', { class: 'kpis' }, kpi(leads.length.toLocaleString('es-UY'), 'leads sin contactar'), kpi(cont.length.toLocaleString('es-UY'), 'ya contactados'), kpi(cont.length ? Math.round(resp.length / cont.length * 100) + '%' : '–', 'respondieron (' + resp.length + ')'), kpi(igHoy + ' / ' + TOPE_IG, 'DMs Instagram hoy (tope sano)')),
+    h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Nada se manda solo: abrís la ficha y enviás vos.')));
+  // embudo
+  const cuenta = ETAPAS.map(et => [et, base.filter(e => e.etapa === et).length]), maxE = Math.max(1, ...cuenta.map(c => c[1]));
+  app.append(h('h3', {}, 'Embudo'), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra pl' }, h('small', {}, et.slice(0, 9)), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
+  // cola del día
+  const rubros = [...new Set(leads.map(e => e.rubro).filter(Boolean))].sort();
+  const selR = h('select', { 'aria-label': 'Rubro', onchange: ev => { prospRubro = ev.target.value; ruta(); } }, h('option', { value: '' }, 'Todos los rubros'), rubros.map(r => h('option', { value: r, selected: r === prospRubro }, r)));
+  const selC = h('select', { 'aria-label': 'Canal', onchange: ev => { prospCanal = ev.target.value; ruta(); } }, [['todos', 'Todos los canales'], ['mail', 'Mail'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp (riesgo)']].map(([k, n]) => h('option', { value: k, selected: k === prospCanal }, n)));
+  const P = { A: 0, B: 1, C: 2 };
+  const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' || canalFrio(e) === prospCanal))
+    .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
+  app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
+  if (!cola.length) app.append(vacio('No hay leads con ese filtro y un canal para contactarlos.'));
+  cola.forEach(e => { const c = canalFrio(e);
+    app.append(h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · '))), e.prioridad ? h('span', { class: 'chip' }, 'Prio ' + e.prioridad) : null, h('span', { class: 'chip' + (c === 'whatsapp' ? ' nc' : '') }, (CANALES[c] || [c])[0])),
+      h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha y escribir'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
+  });
+  // respuesta por rubro
+  const por = {};
+  cont.forEach(e => { const r = e.rubro || '(sin rubro)'; const o = por[r] || (por[r] = { c: 0, r: 0, g: 0 }); o.c++; if (respondio(e)) o.r++; if (e.etapa === 'Ganado') o.g++; });
+  const filas = Object.entries(por).filter(([, o]) => o.c >= 10).sort((a, b) => b[1].r / b[1].c - a[1].r / a[1].c);
+  if (filas.length) app.append(h('h3', {}, 'Respuesta por rubro (10 o más contactados)'), h('div', { class: 'card' }, filas.map(([r, o]) => h('div', { class: 'row' }, h('b', { class: 'sp' }, r), h('small', {}, o.c + ' contactados · ' + o.r + ' respondieron (' + Math.round(o.r / o.c * 100) + '%)' + (o.g ? ' · ' + o.g + ' ganados' : ''))))));
+}
+
+Object.assign(VISTAS, { prospeccion: vProspeccion, claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
 
 /* número de mensajes esperando respuesta en el título de la pestaña (se ve aunque estés en otra pestaña) */
 function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'Recover CRM'; } catch (e) {} }
