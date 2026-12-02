@@ -544,7 +544,36 @@ function vInstagram(app) {
   app.append(h('h3', {}, 'DMs por día (últimos 14)'), h('div', { class: 'card' }, dias14.map(d => { const n = por[d] || 0; return h('div', { class: 'barra' }, h('small', {}, fmtF(d).slice(0, 5)), h('div', { class: 'tira' }, h('i', { class: n > ALTO ? 'mal' : n > LIM ? 'ojo' : '', style: 'width:' + Math.round(n / max * 100) + '%' })), h('small', {}, n)); }),
     h('small', {}, 'Instagram limita los DMs en frío: más de ~15 a 20 por día arriesga la cuenta. Rojo = te pasaste.')));
   app.append(h('h3', {}, 'Respondieron por Instagram'), ...(resp.length ? resp.slice(0, 10).map(x => h('a', { class: 'card item', href: '#/hilo/' + x.e.id }, h('b', {}, x.e.nombre), h('small', {}, (x.ult.resumen || '').slice(0, 90)))) : [h('p', { class: 'vacio' }, 'Nadie esperando')]));
-  app.append(h('h3', {}, 'Publicaciones y métricas'), conectar('Instagram (publicaciones, alcance, seguidores)', ['Los mensajes ya están conectados (@recover.uy_ vinculada a la Página y a la app).', 'Falta pedir permisos de contenido y estadísticas (publicaciones, alcance, seguidores) en la app de Meta.', 'Cargar el token en el gestor de secretos; el CRM avisa antes de que venza (60 días).'], 'Fase 2 y 4'));
+  const zona = h('div', { 'aria-live': 'polite' }, h('p', { class: 'vacio' }, 'Cargando publicaciones…'));
+  app.append(h('h3', {}, 'Publicaciones y métricas'), zona);
+  cargarMetricasIG(zona);
+}
+/* Fase 4: publicaciones y métricas de Instagram desde la Edge Function instagram-metricas (solo lectura). */
+async function cargarMetricasIG(zona) {
+  const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando publicaciones…')); cargarMetricasIG(zona); } }, 'Reintentar'));
+  if (!db || !CFG.igUrl) return falla('Las métricas necesitan la base conectada.');
+  try {
+    const tokenSes = await tokenSesion();
+    const r = await fetch(CFG.igUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: '{}' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) return falla(r.status === 404 ? 'Todavía no está desplegada la función instagram-metricas.' : (j.error || 'Error ' + r.status));
+    const n = x => x == null ? '–' : Number(x).toLocaleString('es-UY');
+    const ps = j.posts || [], conIns = j.insights;
+    const prom = k => { const v = ps.map(p => p[k]).filter(x => typeof x === 'number'); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+    const mejor = ps.slice().sort((a, b) => ((b.likes || 0) + (b.comentarios || 0) * 3 + (b.guardados || 0) * 2) - ((a.likes || 0) + (a.comentarios || 0) * 3 + (a.guardados || 0) * 2))[0];
+    const segura = u => /^https:\/\//i.test(u || '') ? u : null;
+    const tarjeta = p => h('a', { class: 'card item ig-post', href: segura(p.permalink) || '#', target: '_blank', rel: 'noopener noreferrer' },
+      segura(p.imagen) ? h('img', { src: p.imagen, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : h('div', { class: 'ig-sin' }, ico('instagram', 24)),
+      h('div', { class: 'ig-dato' }, h('small', {}, [p.tipo === 'REEL' ? 'Reel' : p.tipo === 'VIDEO' ? 'Video' : p.tipo === 'CAROUSEL_ALBUM' ? 'Carrusel' : 'Foto', p.fecha ? fmtF(p.fecha.slice(0, 10)) : ''].filter(Boolean).join(' · ')),
+        h('b', {}, (p.texto || '(sin texto)').slice(0, 90)),
+        h('small', {}, '♥ ' + n(p.likes) + ' · 💬 ' + n(p.comentarios) + (conIns ? ' · alcance ' + n(p.alcance) + ' · guardados ' + n(p.guardados) : ''))));
+    zona.replaceChildren(
+      h('div', { class: 'kpis' }, kpi(n(j.cuenta.seguidores), 'seguidores'), kpi(n(j.cuenta.publicaciones), 'publicaciones'), kpi(n(prom('likes')), 'likes promedio (últimas ' + ps.length + ')'), kpi(n(prom('comentarios')), 'comentarios promedio')),
+      conIns ? null : h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'El alcance y los guardados no están disponibles: el token de Meta no tiene el permiso instagram_manage_insights. Likes, comentarios y seguidores sí.')),
+      mejor ? h('div', { class: 'card' }, h('small', {}, 'La que mejor anduvo'), h('b', {}, (mejor.texto || '(sin texto)').slice(0, 120)), h('small', {}, '♥ ' + n(mejor.likes) + ' · 💬 ' + n(mejor.comentarios))) : null,
+      h('div', { class: 'ig-grid' }, ps.length ? ps.map(tarjeta) : [h('p', { class: 'vacio' }, 'Todavía no hay publicaciones.')]),
+      h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min'));
+  } catch (err) { falla(err.message || String(err)); }
 }
 function conectar(nombre, pasos, fase) {
   return h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, nombre), h('span', { class: 'chip gab' }, 'Sin conectar · ' + fase)), h('small', {}, 'Para conectarlo:'), h('ol', {}, pasos.map(p => h('li', {}, p))));
