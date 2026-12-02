@@ -659,7 +659,12 @@ function franjaClaudio() {
 const TOPE_IG = 15, TOPE_MAIL = 95;
 let prospRubro = '', prospCanal = 'todos';
 /* Textos de primer contacto por rubro (oferta-gimnasios.md y mensajes-nuevos-rubros.md, aprobados por el usuario el 2/12). Solo estos rubros tienen texto; el resto se escribe desde la ficha. */
-const nomCorto = e => String(e.nombre || '').replace(/^[A-Z]{2,3}\s·\s/, '').trim();
+const nomCorto = e => {   // saludo limpio: sin emojis, sin notas entre paréntesis ni bios largas (se corta en " | ", " - " o " (")
+  if (/^\s*\(/.test(e.nombre || '')) return 'ustedes';   // el nombre es solo una nota: corregirlo en la ficha
+  let n = String(e.nombre || '').replace(/^[A-Z]{2,3}\s·\s/, '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u200B]/gu, ' ').replace(/\s+/g, ' ').trim();
+  n = n.split(/\s[|\-–]\s|\s\(|\s\/\s/)[0].trim();
+  return (n.length > 45 ? n.slice(0, 45).replace(/\s\S*$/, '') : n) || String(e.nombre || '').trim();
+};
 const BULLETS = '- 10% off desde 2 unidades, 15% desde 4 y 20% desde 6 (piscinas y saunas se suman)\n- Envío gratis en Montevideo, Canelones y Maldonado\n- Entrega en el día si confirman antes de las 13 h\n- Garantía de 2 años en piscinas y 1 año en saunas';
 const FIRMA = '\n\nSaludos,\nJoaquín, Recover\n@recover.uy_\n\nSi no quieren recibir más correos, respondan "no" y los sacamos de la lista.';
 const ADJ = ' (El catálogo en PDF lo adjuntás vos desde tu mail.)';
