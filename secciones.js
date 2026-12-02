@@ -673,14 +673,15 @@ function vProspeccion(app) {
     h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Nada se manda solo: abrís la ficha y enviás vos.')));
   // embudo
   const cuenta = ETAPAS.map(et => [et, base.filter(e => e.etapa === et).length]), maxE = Math.max(1, ...cuenta.map(c => c[1]));
-  app.append(h('h3', {}, 'Embudo'), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra pl' }, h('small', {}, et.slice(0, 9)), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
+  app.append(h('h3', {}, 'Embudo'), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra emb' }, h('small', {}, et), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
   // cola del día
   const rubros = [...new Set(leads.map(e => e.rubro).filter(Boolean))].sort();
   const selR = h('select', { 'aria-label': 'Rubro', onchange: ev => { prospRubro = ev.target.value; ruta(); } }, h('option', { value: '' }, 'Todos los rubros'), rubros.map(r => h('option', { value: r, selected: r === prospRubro }, r)));
-  const selC = h('select', { 'aria-label': 'Canal', onchange: ev => { prospCanal = ev.target.value; ruta(); } }, [['todos', 'Todos los canales'], ['mail', 'Mail'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp (riesgo)']].map(([k, n]) => h('option', { value: k, selected: k === prospCanal }, n)));
+  const selC = h('select', { 'aria-label': 'Canal', onchange: ev => { prospCanal = ev.target.value; ruta(); } }, [['todos', 'Mail e Instagram'], ['mail', 'Mail'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp (riesgo)']].map(([k, n]) => h('option', { value: k, selected: k === prospCanal }, n)));
   const P = { A: 0, B: 1, C: 2 };
-  const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' || canalFrio(e) === prospCanal))
-    .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
+  const ORD = { mail: 0, instagram: 1, whatsapp: 2 };
+  const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
+    .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
   if (!cola.length) app.append(vacio('No hay leads con ese filtro y un canal para contactarlos.'));
   cola.forEach(e => { const c = canalFrio(e);
