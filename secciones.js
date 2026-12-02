@@ -658,16 +658,27 @@ function franjaClaudio() {
 /* ---------- Fase 6: prospección (cola del día, embudo, respuesta por rubro). No envía nada solo: cada contacto lo mandás vos. ---------- */
 const TOPE_IG = 15, TOPE_MAIL = 95;
 let prospRubro = '', prospCanal = 'todos';
-/* Textos de primer contacto de gimnasios (oferta-gimnasios.md, ya usados en los envíos). Solo para el rubro Gimnasio: los de otros rubros siguen en borrador sin aprobar y no se cargan acá. */
+/* Textos de primer contacto por rubro (oferta-gimnasios.md y mensajes-nuevos-rubros.md, aprobados por el usuario el 2/12). Solo estos rubros tienen texto; el resto se escribe desde la ficha. */
 const nomCorto = e => String(e.nombre || '').replace(/^[A-Z]{2,3}\s·\s/, '').trim();
-const TXT_GIM = {
-  instagram: e => 'Hola ' + nomCorto(e) + '! ¿Cómo va? Soy Joaquín de Recover 🧊🔥 Vendemos piscinas de agua fría (ice bath) y saunas para recuperación deportiva.\nTenemos precios especiales para gimnasios: hasta 20% off por volumen, envío gratis en Montevideo, Canelones y Maldonado y entrega en el día.\n¿Les interesaría sumar una zona de recuperación para sus socios? Te paso la info sin compromiso.',
-  mail: e => ({ asunto: 'Ice bath y sauna para los socios de ' + nomCorto(e), cuerpo: 'Hola equipo de ' + nomCorto(e) + ':\n\nSoy Joaquín, de Recover. Vendemos piscinas de agua fría (ice bath) y saunas para recuperación deportiva, y armamos una propuesta para gimnasios:\n\n- 10% off desde 2 unidades, 15% desde 4 y 20% desde 6 (piscinas y saunas se suman)\n- Envío gratis en Montevideo, Canelones y Maldonado\n- Entrega en el día si confirman antes de las 13 h\n- Garantía de 2 años en piscinas y 1 año en saunas\n\nPiscinas desde $3.950 y saunas desde $18.990 (precio de lista).\n\n¿Les interesa? Respondan este mail con qué modelos y cuántas unidades, y les armo el presupuesto. (El catálogo en PDF lo adjuntás vos desde tu mail.)\n\nSaludos,\nJoaquín, Recover\n@recover.uy_\n\nSi no quieren recibir más correos, respondan "no" y los sacamos de la lista.' })
+const BULLETS = '- 10% off desde 2 unidades, 15% desde 4 y 20% desde 6 (piscinas y saunas se suman)\n- Envío gratis en Montevideo, Canelones y Maldonado\n- Entrega en el día si confirman antes de las 13 h\n- Garantía de 2 años en piscinas y 1 año en saunas';
+const FIRMA = '\n\nSaludos,\nJoaquín, Recover\n@recover.uy_\n\nSi no quieren recibir más correos, respondan "no" y los sacamos de la lista.';
+const ADJ = ' (El catálogo en PDF lo adjuntás vos desde tu mail.)';
+const TXT_RUBRO = {
+  'Gimnasio': { para: 'los socios de', ig: n => 'Hola ' + n + '! ¿Cómo va? Soy Joaquín de Recover 🧊🔥 Vendemos piscinas de agua fría (ice bath) y saunas para recuperación deportiva.\nTenemos precios especiales para gimnasios: hasta 20% off por volumen, envío gratis en Montevideo, Canelones y Maldonado y entrega en el día.\n¿Les interesaría sumar una zona de recuperación para sus socios? Te paso la info sin compromiso.',
+    mail: n => 'Hola equipo de ' + n + ':\n\nSoy Joaquín, de Recover. Vendemos piscinas de agua fría (ice bath) y saunas para recuperación deportiva, y armamos una propuesta para gimnasios:\n\n' + BULLETS + '\n\nPiscinas desde $3.950 y saunas desde $18.990 (precio de lista).\n\n¿Les interesa? Respondan este mail con qué modelos y cuántas unidades, y les armo el presupuesto.' + ADJ + FIRMA },
+  'Club de fútbol': { para: 'los jugadores de', ig: n => 'Hola ' + n + '! ¿Cómo va? Soy Joaquín de Recover 🧊🔥 Vendemos piscinas de agua fría (ice bath) y saunas para recuperación, lo que usan los equipos después de partidos y entrenamientos. Para clubes tenemos hasta 20% off por volumen, envío gratis en Mvd, Canelones y Maldonado y entrega en el día. ¿Les interesaría para el plantel? Te paso la info sin compromiso.',
+    mail: n => 'Hola equipo de ' + n + ':\n\nSoy Joaquín, de Recover. Vendemos piscinas de agua fría (ice bath) y saunas para recuperación deportiva: lo que usan los equipos profesionales después de partidos y entrenamientos.\n\nPara clubes tenemos:\n' + BULLETS + '\n\nPiscinas desde $3.950 y saunas desde $18.990 (precio de lista).' + ADJ + '\n\n¿Les interesa para el plantel? Respondan con qué modelos y cuántas unidades y les armo el presupuesto.' + FIRMA },
+  'Kinesiología': { para: 'los pacientes de', ig: n => 'Hola ' + n + '! ¿Cómo va? Soy Joaquín de Recover 🧊🔥 Vendemos piscinas de agua fría (ice bath) y saunas, que muchos centros suman como complemento de la rehabilitación. Tenemos hasta 20% off por volumen y envío gratis en Mvd, Canelones y Maldonado. ¿Les interesaría para sus pacientes? Te paso la info sin compromiso.',
+    mail: n => 'Hola equipo de ' + n + ':\n\nSoy Joaquín, de Recover. Vendemos piscinas de agua fría (ice bath) y saunas a vapor, que muchos centros suman como complemento de la rehabilitación y la recuperación deportiva.\n\n' + BULLETS + '\n\nPiscinas desde $3.950 y saunas desde $18.990 (precio de lista).' + ADJ + '\n\n¿Les interesaría sumarlo para sus pacientes? Respondan con qué modelos y cuántas unidades y les armo el presupuesto.' + FIRMA },
+  'Hotel': { para: 'los huéspedes de', ig: n => 'Hola ' + n + '! ¿Cómo va? Soy Joaquín de Recover 🔥🧊 Vendemos saunas a vapor y piscinas de agua fría que se instalan sin obra, ideales para sumar un servicio de spa a los huéspedes. Tenemos hasta 20% off por volumen y envío gratis en Mvd, Canelones y Maldonado. ¿Te paso la info?',
+    mail: n => 'Hola equipo de ' + n + ':\n\nSoy Joaquín, de Recover. Vendemos saunas a vapor y piscinas de agua fría (ice bath) que se instalan en minutos y sin obra: el sauna va a un enchufe común. Es una forma simple de sumar un servicio de spa o wellness para los huéspedes.\n\n' + BULLETS + '\n\nSaunas desde $18.990 y piscinas desde $3.950 (precio de lista).' + ADJ + '\n\n¿Les interesa? Respondan con qué modelos y cuántas unidades y les armo el presupuesto.' + FIRMA }
 };
-function escribirGimnasio(e, c) {
+const asuntoRubro = e => (TXT_RUBRO[e.rubro].asunto || (e.rubro === 'Hotel' ? 'Sauna e ice bath para ' : 'Ice bath y sauna para ')) + TXT_RUBRO[e.rubro].para + ' ' + nomCorto(e);
+function escribirRubro(e, c) {
   if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
-  if (c === 'mail') { const m = TXT_GIM.mail(e); return window.open('mailto:' + String(e.email).split(/[?&\s]/)[0] + '?subject=' + encodeURIComponent(m.asunto) + '&body=' + encodeURIComponent(m.cuerpo)); }
-  return abrirCanal(e, 'instagram', TXT_GIM.instagram(e));
+  const t = TXT_RUBRO[e.rubro]; if (!t) return;
+  if (c === 'mail') return window.open('mailto:' + String(e.email).split(/[?&\s]/)[0] + '?subject=' + encodeURIComponent(asuntoRubro(e)) + '&body=' + encodeURIComponent(t.mail(nomCorto(e))));
+  return abrirCanal(e, 'instagram', t.ig(nomCorto(e)));
 }
 const respondio = e => ['Respondió', 'Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'].includes(e.etapa);
 const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0;
@@ -698,7 +709,7 @@ function vProspeccion(app) {
   cola.forEach(e => { const c = canalFrio(e);
     app.append(h('div', { class: 'card' },
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · '))), e.prioridad ? h('span', { class: 'chip' }, 'Prio ' + e.prioridad) : null, h('span', { class: 'chip' + (c === 'whatsapp' ? ' nc' : '') }, (CANALES[c] || [c])[0])),
-      h('div', { class: 'row' }, e.rubro === 'Gimnasio' && c !== 'whatsapp' ? h('button', { class: 'enviar', type: 'button', onclick: () => escribirGimnasio(e, c) }, c === 'mail' ? 'Abrir mail con el texto' : 'Copiar texto y abrir Instagram') : null, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
+      h('div', { class: 'row' }, TXT_RUBRO[e.rubro] && c !== 'whatsapp' ? h('button', { class: 'enviar', type: 'button', onclick: () => escribirRubro(e, c) }, c === 'mail' ? 'Abrir mail con el texto' : 'Copiar texto y abrir Instagram') : null, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
   });
   const zonaImp = h('div'); app.append(h('h3', {}, 'Importar leads nuevos'), zonaImp); if (typeof tarjetaImportar === 'function') tarjetaImportar(zonaImp);
   // respuesta por rubro
