@@ -623,7 +623,7 @@ const MENU = [
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
   ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
-  ['Sistema', [['mas', 'sliders', 'Más y ajustes']]]];
+  ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]]];
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama' };
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
 const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio' };
@@ -724,7 +724,30 @@ function vProspeccion(app) {
   if (filas.length) app.append(h('h3', {}, 'Respuesta por rubro (10 o más contactados)'), h('div', { class: 'card' }, filas.map(([r, o]) => h('div', { class: 'row' }, h('b', { class: 'sp' }, r), h('small', {}, o.c + ' contactados · ' + o.r + ' respondieron (' + Math.round(o.r / o.c * 100) + '%)' + (o.g ? ' · ' + o.g + ' ganados' : ''))))));
 }
 
-Object.assign(VISTAS, { prospeccion: vProspeccion, claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
+/* ---------- "Responder solo" en modo sombra: lo que el sistema HARÍA, sin mandar nada (tabla respuestas_sombra) ---------- */
+async function vSombra(app) {
+  app.append(h('h2', {}, 'Respuestas en sombra'), h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Modo sombra: el sistema mira los mensajes nuevos de WhatsApp, Instagram y Facebook cada 5 minutos y decide qué contestaría solo. NO manda nada: acá ves sus decisiones para juzgar si acierta. Reglas en responder-solo-propuesta.md.')));
+  const zona = h('div', {}, h('p', { class: 'vacio' }, 'Cargando…')); app.append(zona);
+  if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
+  const { data, error } = await db.from('respuestas_sombra').select('*').order('creada', { ascending: false }).limit(100);
+  if (error) return zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, /does not exist|schema cache/i.test(error.message) ? 'Todavía no está creada la tabla respuestas_sombra (falta correr db/conexiones/07-sombra.sql).' : error.message)));
+  const si = data.filter(r => r.decision === 'responderia'), no = data.filter(r => r.decision === 'no');
+  const motivos = {}; no.forEach(r => { const k = (r.motivo || '').split(':')[0]; motivos[k] = (motivos[k] || 0) + 1; });
+  const top = Object.entries(motivos).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => k + ' (' + n + ')').join(' · ');
+  const fila = r => { const e = POR_ID.get(r.empresa_id);
+    return h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/hilo/' + r.empresa_id }, h('b', {}, e ? e.nombre : 'Contacto ' + r.empresa_id), h('small', {}, (CANALES[r.canal] || [r.canal])[0] + ' · ' + new Date(r.creada).toLocaleString('es-UY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))),
+        h('span', { class: 'chip ' + (r.decision === 'responderia' ? 'cli' : 'gab') }, r.decision === 'responderia' ? 'Respondería' : 'No respondería')),
+      h('small', {}, 'Cliente: «' + (r.texto_cliente || '').slice(0, 200) + '»'),
+      r.decision === 'responderia' ? h('p', { class: 'cita' }, r.borrador) : null,
+      h('small', {}, [r.tema && 'Tema: ' + r.tema, r.motivo].filter(Boolean).join(' · '))); };
+  zona.replaceChildren(
+    h('div', { class: 'kpis' }, kpi(data.length, 'evaluados (últimos 100)'), kpi(si.length, 'habría respondido'), kpi(no.length, 'no habría respondido'), kpi(data.length ? Math.round(si.length / data.length * 100) + '%' : '–', 'automatizable')),
+    top ? h('small', {}, 'Por qué no: ' + top) : null,
+    ...(data.length ? data.map(fila) : [vacio('Todavía no evaluó mensajes. Aparecen cuando entra un mensaje nuevo de WhatsApp, Instagram o Facebook.')]));
+}
+
+Object.assign(VISTAS, { sombra: vSombra, prospeccion: vProspeccion, claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
 
 /* número de mensajes esperando respuesta en el título de la pestaña (se ve aunque estés en otra pestaña) */
 function actualizarTitulo() { try { const n = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length; document.title = (n ? '(' + n + ') ' : '') + 'Recover CRM'; } catch (e) {} }
