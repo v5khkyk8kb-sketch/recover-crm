@@ -689,6 +689,7 @@ function vProspeccion(app) {
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · '))), e.prioridad ? h('span', { class: 'chip' }, 'Prio ' + e.prioridad) : null, h('span', { class: 'chip' + (c === 'whatsapp' ? ' nc' : '') }, (CANALES[c] || [c])[0])),
       h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha y escribir'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
   });
+  const zonaImp = h('div'); app.append(h('h3', {}, 'Importar leads nuevos'), zonaImp); if (typeof tarjetaImportar === 'function') tarjetaImportar(zonaImp);
   // respuesta por rubro
   const por = {};
   cont.forEach(e => { const r = e.rubro || '(sin rubro)'; const o = por[r] || (por[r] = { c: 0, r: 0, g: 0 }); o.c++; if (respondio(e)) o.r++; if (e.etapa === 'Ganado') o.g++; });
