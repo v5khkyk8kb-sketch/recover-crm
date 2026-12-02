@@ -567,12 +567,12 @@ async function cargarMetricasIG(zona) {
       h('div', { class: 'ig-dato' }, h('small', {}, [p.tipo === 'REEL' ? 'Reel' : p.tipo === 'VIDEO' ? 'Video' : p.tipo === 'CAROUSEL_ALBUM' ? 'Carrusel' : 'Foto', p.fecha ? fmtF(p.fecha.slice(0, 10)) : ''].filter(Boolean).join(' · ')),
         h('b', {}, (p.texto || '(sin texto)').slice(0, 90)),
         h('small', {}, '♥ ' + n(p.likes) + ' · 💬 ' + n(p.comentarios) + (conIns ? ' · alcance ' + n(p.alcance) + ' · guardados ' + n(p.guardados) : ''))));
-    zona.replaceChildren(
+    zona.replaceChildren(...[
       h('div', { class: 'kpis' }, kpi(n(j.cuenta.seguidores), 'seguidores'), kpi(n(j.cuenta.publicaciones), 'publicaciones'), kpi(n(prom('likes')), 'likes promedio (últimas ' + ps.length + ')'), kpi(n(prom('comentarios')), 'comentarios promedio')),
       conIns ? null : h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'El alcance y los guardados no están disponibles: el token de Meta no tiene el permiso instagram_manage_insights. Likes, comentarios y seguidores sí.')),
       mejor ? h('div', { class: 'card' }, h('small', {}, 'La que mejor anduvo'), h('b', {}, (mejor.texto || '(sin texto)').slice(0, 120)), h('small', {}, '♥ ' + n(mejor.likes) + ' · 💬 ' + n(mejor.comentarios))) : null,
       h('div', { class: 'ig-grid' }, ps.length ? ps.map(tarjeta) : [h('p', { class: 'vacio' }, 'Todavía no hay publicaciones.')]),
-      h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min'));
+      h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min')].filter(Boolean));
   } catch (err) { falla(err.message || String(err)); }
 }
 function conectar(nombre, pasos, fase) {
