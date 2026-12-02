@@ -218,8 +218,8 @@ function botonIA(e, ta) {
   const boton = h('button', { class: 'sec', type: 'button', onclick: async () => {
     boton.disabled = true; boton.replaceChildren(ico('sparkles', 18), ' Redactando…'); info.replaceChildren();
     try {
-      const { data: { session } } = await db.auth.getSession();
-      const r = await fetch(CFG.url + '/functions/v1/claudio-borrador', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id }) });
+      const tokenSes = await tokenSesion();
+      const r = await fetch(CFG.url + '/functions/v1/claudio-borrador', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id }) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
       if (j.borrador) ta.value = j.borrador;
@@ -248,8 +248,8 @@ async function enviarML(e, ta, key, boton) {
   if (!texto) return toast('Escribí la respuesta primero');
   boton.disabled = true;
   try {
-    const { data: { session } } = await db.auth.getSession();
-    const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: session.access_token, externo_id: obj.externo_id, texto }) });
+    const tokenSes = await tokenSesion();
+    const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: tokenSes, externo_id: obj.externo_id, texto }) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || 'Mercado Libre no aceptó el mensaje');
     const fila = { empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: ahora(), resumen: ('Respuesta: ' + texto).slice(0, 300), cuerpo: texto, origen: 'crm', externo_id: j.respuesta_externo_id, historico: false };
@@ -273,8 +273,8 @@ async function enviarML(e, ta, key, boton) {
 const hayWA = e => !!(e.telefono || (e.campos && e.campos.meta_whatsapp_id));
 let PLANT_WA = null;
 async function llamarWA(cuerpo) {
-  const { data: { session } } = await db.auth.getSession();
-  const r = await fetch(CFG.waUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify(cuerpo) });
+  const tokenSes = await tokenSesion();
+  const r = await fetch(CFG.waUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify(cuerpo) });
   return r.json();
 }
 async function plantillasWA() {
@@ -287,9 +287,11 @@ async function plantillasWA() {
 function dialogoPlantillaWA(e) {
   return new Promise(async resolver => {
     const fondo = h('div', { class: 'modal-wa', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Elegir plantilla de WhatsApp' });
-    const cerrar = v => { fondo.remove(); resolver(v); };
-    const caja = h('div', { class: 'modal-wa-caja' }, h('p', {}, 'Cargando plantillas…'));
-    fondo.append(caja); document.body.append(fondo);
+    const previo = document.activeElement;
+    const teclaEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrar(null); } };
+    const cerrar = v => { document.removeEventListener('keydown', teclaEsc, true); fondo.remove(); previo && previo.focus && previo.focus(); resolver(v); };
+    const caja = h('div', { class: 'modal-wa-caja', tabindex: '-1' }, h('p', {}, 'Cargando plantillas…'));
+    fondo.append(caja); document.body.append(fondo); document.addEventListener('keydown', teclaEsc, true); caja.focus();
     let lista;
     try { lista = await plantillasWA(); } catch (err) { caja.replaceChildren(h('div', { class: 'banner bad' }, err.message), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
     if (!lista.length) { caja.replaceChildren(h('p', {}, 'No hay plantillas aprobadas todavía. Creá una en el Administrador de WhatsApp de Meta (Plantillas → Administrar plantillas); suele aprobarse en minutos u horas.'), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
@@ -342,8 +344,8 @@ async function enviarMeta(e, canal, ta, key, boton) {
   if (!texto) return toast('Escribí la respuesta primero');
   boton.disabled = true;
   try {
-    const { data: { session } } = await db.auth.getSession();
-    const r = await fetch(CFG.metaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, canal, texto }) });
+    const tokenSes = await tokenSesion();
+    const r = await fetch(CFG.metaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, canal, texto }) });
     const j = await r.json();
     if (!j.ok) throw new Error(j.error || nom + ' no aceptó el mensaje');
     const f = j.fila || {};
@@ -582,8 +584,11 @@ function marcarMenu(v) {
   $('#menubtn').replaceChildren(ico('menu', 24)); $('#buscarbtn').replaceChildren(ico('search', 22));
   pintarPie(); cerrarMenu();
 }
-function cerrarMenu() { const l = $('#lateral'); if (!l) return; l.classList.remove('abierto'); $('#velo').classList.remove('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'false'); }
-function abrirMenu() { $('#lateral').classList.add('abierto'); $('#velo').classList.add('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'true'); const p = $('#menu-items a.on') || $('#menu-items a'); p && p.focus(); }
+const menuMovil = () => !matchMedia('(min-width:900px)').matches;
+function sincronizarMenu() { const l = $('#lateral'); if (l) l.inert = menuMovil() && !l.classList.contains('abierto'); }
+function cerrarMenu() { const l = $('#lateral'); if (!l) return; const estabaAbierto = l.classList.contains('abierto'); l.classList.remove('abierto'); $('#velo').classList.remove('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'false'); sincronizarMenu(); if (estabaAbierto && l.contains(document.activeElement) && b && b.offsetParent) b.focus(); }
+window.addEventListener('resize', sincronizarMenu);
+function abrirMenu() { $('#lateral').inert = false; $('#lateral').classList.add('abierto'); $('#velo').classList.add('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'true'); const p = $('#menu-items a.on') || $('#menu-items a'); p && p.focus(); }
 
 /* franja de Claudio en Hoy: los 3 avisos más urgentes */
 function franjaClaudio() {

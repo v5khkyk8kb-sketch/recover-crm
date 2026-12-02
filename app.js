@@ -655,7 +655,16 @@ async function suscribirPush(avisar) {
 }
 
 /* ---------- arranque ---------- */
+async function tokenSesion() {            // token de la sesión actual; si venció, avisa claro en vez de romper
+  const { data } = await db.auth.getSession();
+  if (!data || !data.session) throw new Error('Tu sesión venció. Recargá la página e iniciá sesión de nuevo.');
+  return data.session.access_token;
+}
 (async function () {
+  if (CFG.url && CFG.key && !window.supabase) {   // la librería no cargó (sin internet o bloqueada): no caer en modo local con datos viejos
+    $('#app').replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, h('div', {}, 'No pude cargar la librería de conexión. Revisá tu internet y recargá la página.'), h('button', { onclick: () => location.reload() }, 'Recargar')));
+    return;
+  }
   if (CFG.url && CFG.key && window.supabase) {
     db = window.supabase.createClient(CFG.url, CFG.key);
     const { data: { session } } = await db.auth.getSession();
