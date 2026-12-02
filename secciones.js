@@ -104,8 +104,8 @@ function abrirCanal(e, canal, texto) {
   if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
   const t = textoSinRaya(texto || '');
   if (canal === 'whatsapp' && e.telefono) return window.open('https://wa.me/' + soloDigitos(e.telefono) + '?text=' + encodeURIComponent(t), '_blank', 'noopener');
-  if (canal === 'instagram' && e.instagram) { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en el chat'); return window.open('https://ig.me/m/' + e.instagram, '_blank', 'noopener'); }
-  if (canal === 'mail' && e.email) return window.open('mailto:' + e.email + '?subject=' + encodeURIComponent('Recover') + '&body=' + encodeURIComponent(t));
+  if (canal === 'instagram' && e.instagram) { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en el chat'); return window.open('https://ig.me/m/' + encodeURIComponent(String(e.instagram).replace(/^@/, '')), '_blank', 'noopener'); }
+  if (canal === 'mail' && e.email) return window.open('mailto:' + String(e.email).split(/[?&\s]/)[0] + '?subject=' + encodeURIComponent('Recover') + '&body=' + encodeURIComponent(t));
   if (canal === 'mercadolibre') { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en la respuesta de Mercado Libre'); return window.open('https://www.mercadolibre.com.uy/preguntas/vendedor', '_blank', 'noopener'); }
   if (canal === 'facebook') { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en la bandeja de Facebook'); return window.open('https://business.facebook.com/latest/inbox/all', '_blank', 'noopener'); }
   toast('Esta empresa no tiene ' + (CANALES[canal] || [canal])[0] + ' cargado');

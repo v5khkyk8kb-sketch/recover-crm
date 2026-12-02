@@ -176,8 +176,15 @@ function cambiar(id, cambios, detalle) {
   const e = POR_ID.get(id); if (!e) return;
   if (db) {
     Object.assign(seed.empresas.find(x => x.id === id), cambios);
+    const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => error && toast('No se guardó en la base: ' + error.message));
     const fila = { ...cambios, actualizado: new Date().toISOString() };
-    db.from('empresas').update(fila).eq('id', id).then(({ error }) => error && toast('No se guardó en la base: ' + error.message));
+    if (cambios.campos) {   // 'campos' lo escribe también el webhook (IDs de Meta): se mezcla con lo que hay en la base para no borrarlo
+      db.from('empresas').select('campos').eq('id', id).single().then(({ data }) => {
+        const mezcla = { ...((data && data.campos) || {}), ...cambios.campos };
+        const local = seed.empresas.find(x => x.id === id); if (local) { local.campos = mezcla; armar(); }
+        guardarFila({ ...fila, campos: mezcla });
+      }, () => guardarFila(fila));
+    } else guardarFila(fila);
     db.from('auditoria').insert({ accion: 'empresa.editar', tabla: 'empresas', registro_id: String(id), detalle: { campos: detalle || Object.keys(cambios) } }).then(() => {});
     S.auditoria.push({ cuando: ahora(), accion: 'empresa.editar', id, cambios: detalle || Object.keys(cambios) });
     return armar();
@@ -318,7 +325,7 @@ function vContactos(app) {
   }
   function exportarCSV() {
     const r = lista.actual || [], cols = ['nombre', 'rubro', 'departamento', 'localidad', 'telefono', 'instagram', 'email', 'web', 'prioridad', 'etapa', 'no_contactar', 'cliente', 'segmento_gabriel'];
-    const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const esc = v => { let t = String(v ?? ''); if (typeof v === 'string' && /^(=|@|\t|\r|[+-](?![\d\s]))/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };   // el apóstrofe evita que Excel ejecute fórmulas
     const csv = [cols.join(',')].concat(r.map(e => cols.map(c => esc(e[c])).join(','))).join('\n');
     const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })), download: 'contactos-recover.csv' }); a.click();
   }
@@ -341,12 +348,12 @@ function vEmpresa(app, id) {
     'No se generan seguimientos ni envíos para esta empresa.')));
   if (e.segmento_gabriel && !e.cliente) app.append(h('div', { class: 'banner warn' }, 'Segmento de Gabriel (socio): no va en tu prospección.'));
   if ((e.etiquetas || []).includes('revisar-motivo')) app.append(h('div', { class: 'banner warn' }, 'Está en no-contactar sin motivo: ¿cliente cerrado o dijo que no? Corregilo abajo.'));
-  const tel = e.telefono, wa = tel && tel.replace('+', '');
+  const tel = e.telefono, wa = tel && String(tel).replace(/\D/g, '');
   const acciones = h('div', { class: 'row' },
     tel && h('a', { class: 'btn sec', href: 'tel:' + tel }, ico('phone', 18), ' Llamar'),
     tel && e.telefono_tipo === 'movil' && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn', href: 'https://wa.me/' + wa, target: '_blank', rel: 'noopener' }, 'WhatsApp'),
-    e.instagram && !e.no_contactar && h('a', { class: 'btn sec', href: 'https://instagram.com/' + e.instagram, target: '_blank', rel: 'noopener' }, '@' + e.instagram),
-    e.email && !e.no_contactar && h('a', { class: 'btn sec', href: 'mailto:' + e.email }, ico('mail', 18), ' Mail'),
+    e.instagram && !e.no_contactar && h('a', { class: 'btn sec', href: 'https://instagram.com/' + encodeURIComponent(String(e.instagram).replace(/^@/, '')), target: '_blank', rel: 'noopener' }, '@' + e.instagram),
+    e.email && !e.no_contactar && h('a', { class: 'btn sec', href: 'mailto:' + String(e.email).split(/[?&\s]/)[0] }, ico('mail', 18), ' Mail'),
     !e.no_contactar && window.toggleSeguimiento && h('button', { class: (e.etiquetas || []).includes('seguimiento') ? '' : 'sec', onclick: () => toggleSeguimiento(e) }, ico('star', 18), (e.etiquetas || []).includes('seguimiento') ? ' En seguimiento especial' : ' Seguimiento especial'),
     !e.no_contactar && window.hacerEmbajador && h('button', { class: (e.etiquetas || []).includes('embajador') ? '' : 'sec', onclick: () => hacerEmbajador(e, (e.etiquetas || []).includes('embajador')) }, ico('heart', 18), (e.etiquetas || []).includes('embajador') ? ' Es embajador (quitar)' : ' Hacer embajador'));
   app.append(h('div', { class: 'card' }, acciones, e.no_contactar && h('small', {}, 'Botones de mensaje ocultos por la marca No contactar.')));
@@ -355,7 +362,7 @@ function vEmpresa(app, id) {
   app.append(h('div', { class: 'card' }, dato('Rubro', e.rubro), dato('Lugar', lugar(e)), dato('Dirección', e.direccion), dato('Teléfono', [e.telefono, ...(e.telefonos_extra || [])].filter(Boolean).join(' · ')),
     dato('Instagram', e.instagram && '@' + e.instagram), dato('Mail', [e.email, ...(e.emails_extra || [])].filter(Boolean).join(' · ')), dato('Web', e.web),
     dato('Primer contacto', fmtF(e.primer_contacto)), dato('Último contacto', fmtF(e.ultimo_contacto)), dato('Canales usados', (e.canales_usados || []).join(', ')),
-    dato('Origen', (e.origen || []).join(', ')), e.google_maps && h('div', { class: 'dato' }, h('span', {}, 'Mapa'), h('a', { href: e.google_maps, target: '_blank', rel: 'noopener' }, 'Abrir')),
+    dato('Origen', (e.origen || []).join(', ')), /^https?:\/\//i.test(e.google_maps || '') && h('div', { class: 'dato' }, h('span', {}, 'Mapa'), h('a', { href: e.google_maps, target: '_blank', rel: 'noopener' }, 'Abrir')),
     dato('Otras sedes / nombres', (e.nombres_fusionados || []).slice(0, 8).join(' · '))));
 
   // etapa
@@ -450,7 +457,7 @@ function vCotizar(app, arg) {
       h('button', { class: 'sec', onclick: () => { C.items.push({ c: 'PIS-PRE', q: 1 }); pintarLineas(); pintar(); } }, '+ Producto'));
   }
   function pintar() {
-    const r = calcular(C.items, C.desc), txt = textoCotizacion(e, C), wa = e.telefono && e.telefono.replace('+', '');
+    const r = calcular(C.items, C.desc), txt = textoCotizacion(e, C), wa = e.telefono && String(e.telefono).replace(/\D/g, '');
     descI.placeholder = 'auto: ' + r.auto + '%';
     res.replaceChildren(
       h('div', { class: 'dato' }, h('span', {}, 'Unidades (piscinas + saunas)'), h('span', {}, r.unidades)),
@@ -511,7 +518,7 @@ function vVentas(app) {
 }
 function exportarVentas() {
   const cols = ['Fecha', 'Cliente', 'Teléfono', 'Dirección', 'Ciudad', 'Productos', 'Cantidad', 'Total cobrado', 'Forma de pago', 'Forma de entrega', 'Costo', 'Ganancia', 'Comprobante', 'Estado'];
-  const esc = x => '"' + String(x ?? '').replace(/"/g, '""') + '"';
+  const esc = x => { let t = String(x ?? ''); if (typeof x === 'string' && /^(=|@|\t|\r|[+-](?![\d\s]))/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };   // el apóstrofe evita que Excel ejecute fórmulas
   const filas = S.ventas.map(v => [fmtF(v.fecha), v.cliente, v.telefono, v.direccion, v.ciudad, resumenItems(v.items), v.items.reduce((a, i) => a + i.q, 0), Math.round(v.total), v.pago, v.entrega,
     v.costo == null ? '' : Math.round(v.costo), v.ganancia == null ? '' : Math.round(v.ganancia), v.comprobante, v.estado].map(esc).join(','));
   h('a', { href: URL.createObjectURL(new Blob(['﻿' + [cols.join(',')].concat(filas).join('\n')], { type: 'text/csv' })), download: 'ventas-recover.csv' }).click();
@@ -577,7 +584,12 @@ function vMas(app) {
 /* ---------- tiempo real: los mensajes nuevos aparecen solos, sin recargar ---------- */
 let refrescando = false, repetir = false, hayNuevoSinPintar = false;
 const fechaCorta = v => v && String(v).replace('T', ' ').slice(0, 16);
-const escribiendo = () => { const a = document.activeElement; return !!a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.type !== 'checkbox' && !!(a.value || '').trim(); };
+const escribiendo = () => {
+  const a = document.activeElement;
+  if (a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.type !== 'checkbox' && (a.value || '').trim()) return true;
+  if (/^#\/cotizar/.test(location.hash)) return true;                                       // la cotización armada vive solo en pantalla
+  return [...document.querySelectorAll('textarea')].some(t => (t.value || '').trim());       // borrador escrito aunque el foco esté en un botón o selector
+};
 async function refrescarMensajes() {
   if (!db) return;
   if (refrescando) { repetir = true; return; }
