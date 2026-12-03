@@ -584,7 +584,12 @@ let adsDias = 30;
 function vMeta(app) {
   const zona = h('div', { 'aria-live': 'polite' }, h('p', { class: 'vacio' }, 'Cargando campañas…'));
   const sel = h('select', { 'aria-label': 'Período', onchange: ev => { adsDias = +ev.target.value; zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando campañas…')); cargarAds(zona); } }, [7, 14, 30, 90].map(d => h('option', { value: d, selected: d === adsDias }, 'Últimos ' + d + ' días')));
-  app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Meta Ads'), sel), zona,
+  const porAd = EMP.filter(e => e.campos && e.campos.anuncio), ganadasAd = porAd.filter(e => e.etapa === 'Ganado').length;
+  const grupos = {}; porAd.forEach(e => { const a = e.campos.anuncio, k = a.titulo || ('Anuncio ' + a.ad_id); (grupos[k] = grupos[k] || []).push(e); });
+  const tarjetaAd = h('div', { class: 'card' }, h('b', {}, 'Clientes que llegaron por anuncios (según el CRM)'),
+    porAd.length ? h('div', {}, h('small', {}, porAd.length + ' contactos · ' + ganadasAd + ' ganados'), ...Object.entries(grupos).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(([k, l]) => h('div', { class: 'row' }, h('span', { class: 'sp' }, k), h('small', {}, l.length + ' · ' + l.filter(e => e.etapa === 'Ganado').length + ' ganados'))))
+      : h('small', {}, 'Todavía ninguno. Cuando alguien escriba desde un anuncio que va a WhatsApp, Instagram o Messenger, queda registrado de cuál (no hace falta UTM para eso).'));
+  app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Meta Ads'), sel), zona, tarjetaAd,
     h('div', { class: 'card' }, h('b', {}, 'Regla fija'), h('p', {}, 'Este panel solo lee. El CRM nunca cambia inversión ni presupuesto sin tu confirmación explícita; pausar, editar textos y crear anuncios también pedirán tu OK.')),
     h('small', {}, 'Mercado Ads, Google Ads y TikTok Ads se suman en esta misma sección.'));
   cargarAds(zona);
