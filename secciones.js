@@ -196,10 +196,19 @@ function esfera(lista, nombre) {
   return caja;
 }
 
+function cambiarNombreClaudio() {   // el nombre lo ven todos los usuarios: se pide confirmar dos veces
+  const c = CL();
+  if (!confirm('El nombre del asistente lo ven TODOS los usuarios del CRM (hoy: "' + c.nombre + '").\n\n¿Querés cambiarlo?')) return;
+  const nuevo = (prompt('Nombre nuevo para el asistente:', c.nombre) || '').trim().slice(0, 30);
+  if (!nuevo || nuevo === c.nombre) return;
+  if (!confirm('Confirmás cambiar "' + c.nombre + '" por "' + nuevo + '"?')) return;
+  c.nombre = nuevo; guardar();
+  if (db) db.from('config').upsert({ clave: 'claudio_nombre', valor: nuevo }).then(({ error }) => error && toast('No se guardó el nombre: ' + error.message));
+  toast('Nombre cambiado a ' + nuevo); ruta();
+}
 function vClaudio(app) {
   const c = CL(), av = avisos(), n = p => av.filter(a => a.p === p).length;
-  const nombre = h('input', { value: c.nombre, style: 'max-width:200px;font-weight:700', onchange: ev => { c.nombre = ev.target.value.trim() || 'Claudio'; guardar(); if (db) db.from('config').upsert({ clave: 'claudio_nombre', valor: c.nombre }).then(({ error }) => error && toast('No se guardó el nombre: ' + error.message)); ruta(); } });
-  app.append(h('div', { class: 'card row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, nombre, h('small', {}, 'Mira todos tus canales, ordena lo urgente y te deja el borrador. Vos aprobás.'))));
+  app.append(h('div', { class: 'card row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, h('b', { style: 'font-size:18px' }, c.nombre), h('small', {}, 'Mira todos tus canales, ordena lo urgente y te deja el borrador. Vos aprobás.'))));
   const f0 = location.hash.split('/')[2], l0 = f0 != null && f0 !== '' ? av.filter(a => a.p === +f0) : av;
   app.append(esfera(l0.slice(0, 40), c.nombre));
   app.append(h('div', { class: 'banner info' }, `${c.nombre} funciona hoy como asistente: arma avisos y borradores con lo que hay en el CRM. Todavía no recibe ni manda mensajes solo (eso es la Fase 3, con WhatsApp API). Nada sale sin que lo toques vos.`));
@@ -265,7 +274,14 @@ async function enviarML(e, ta, key, boton) {
     }
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
     toast('Enviado por Mercado Libre'); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió a Mercado Libre:\n' + err.message); }
+  } catch (err) {
+    boton.disabled = false;
+    const m = String(err.message || '');
+    const explic = /blocked_by_conversation_initiated_by_seller/.test(m) ? 'Mercado Libre no deja que el vendedor abra la conversación con este comprador (límite de mensajes iniciados por el vendedor). Solo se puede escribir cuando el comprador escribe primero, o con los mensajes que ofrece Mercado Libre dentro de la compra, en la web o la app de Mercado Libre.'
+      : /blocked_by_/.test(m) ? 'Mercado Libre bloqueó este mensaje (' + m.replace(/^.*?:\s*/, '') + '). Probá desde la web o la app de Mercado Libre.'
+      : /not_found|404/i.test(m) ? 'Mercado Libre no encuentra esa pregunta o compra (puede estar vencida o ya respondida).' : '';
+    alert('No se envió a Mercado Libre:\n' + (explic ? explic + '\n\n(detalle: ' + m + ')' : m));
+  }
 }
 /* WhatsApp (Cloud API): manda directo desde el CRM por la Edge Function whatsapp-enviar (exige tu sesión). Pide confirmación antes.
    Texto libre solo dentro de las 24 h desde el último mensaje del cliente; fuera de la ventana (o si nunca escribió) solo plantillas aprobadas por Meta:

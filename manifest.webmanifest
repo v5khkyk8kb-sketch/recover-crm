@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b3a5b",
-  "theme_color": "#0b3a5b",
+  "background_color": "#04060d",
+  "theme_color": "#050a18",
   "lang": "es-UY",
   "description": "CRM de Recover: clientes, mensajes, Claudio y ventas en un solo lugar.",
   "icons": [

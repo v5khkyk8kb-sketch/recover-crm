@@ -568,6 +568,7 @@ function vMas(app) {
   const tc = h('input', { type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
   app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'),
     h('label', {}, 'Tipo de cambio USD → pesos (para costo y ganancia de saunas)'), tc));
+  if (typeof cambiarNombreClaudio === 'function') app.append(h('h2', {}, 'Asistente'), h('div', { class: 'card' }, h('p', {}, 'El asistente se llama ' + CL().nombre + '. Lo ven todos los usuarios del CRM, por eso para cambiarlo se pide confirmación dos veces.'), h('button', { class: 'sec', type: 'button', onclick: cambiarNombreClaudio }, 'Cambiar nombre del asistente')));
   if (window.Notification) {
     const est = h('small', {}, 'Estado: ' + ({ granted: 'activados', denied: 'bloqueados en el navegador', default: 'sin activar' }[Notification.permission] || ''));
     app.append(h('h2', {}, 'Avisos'), h('div', { class: 'card' }, h('p', {}, 'Un aviso del sistema cuando llega un mensaje nuevo y no tenés la app a la vista. Funciona con la app abierta (en otra pestaña o en segundo plano). Con la app cerrada no llegan avisos todavía.'),

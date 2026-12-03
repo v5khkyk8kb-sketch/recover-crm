@@ -50,10 +50,10 @@ const fechaLarga = () => new Date().toLocaleDateString('es-UY', { weekday: 'long
 
 /* ---------- tema claro / oscuro (sigue al sistema hasta que lo cambies) ---------- */
 const TEMA_KEY = 'recover-tema';
-function temaActual() { const t = document.documentElement.dataset.theme; return t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+function temaActual() { const t = document.documentElement.dataset.theme; return t || 'dark'; }
 function aplicarTema(t) {
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = temaActual() === 'dark' ? '#0b3a5b' : '#0b3a5b';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = temaActual() === 'dark' ? '#050a18' : '#0b2a55';
 }
 try { aplicarTema(localStorage.getItem(TEMA_KEY)); } catch (e) {}
 function alternarTema() { const n = temaActual() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(TEMA_KEY, n); } catch (e) {} aplicarTema(n); pintarPie(); }
