@@ -379,10 +379,26 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const directoMeta = () => (canal.value === 'facebook' || canal.value === 'instagram') && !!db && !!CFG.metaUrl && hayMeta(e, canal.value);
   const aviso = h('small', { class: 'directo' });
   const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : ' Enviar'); aviso.textContent = directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
+  let espera = null;                    // envío directo en cuenta regresiva (se puede deshacer)
+  const cancelarEspera = msg => { if (!espera) return; clearInterval(espera.t); espera = null; ta.disabled = false; canal.disabled = false; conf.replaceChildren(); pintar(); if (msg) toast(msg); };
+  const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : null;
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
-    if (directoML()) return enviarML(e, ta, key, enviar);
-    if (directoWA()) return enviarWA(e, ta, key, enviar);
-    if (directoMeta()) return enviarMeta(e, canal.value, ta, key, enviar);
+    const fn = directo();
+    if (fn) {
+      if (espera) { const go = espera.fn; cancelarEspera(); return go(); }          // segundo toque: mandar ya
+      if (!ta.value.trim()) return toast('Escribí la respuesta primero');
+      const nombreCanal = directoML() ? 'Mercado Libre' : CANALES[canal.value][0];
+      let s = 5; const cuenta = h('b', {}, String(s));
+      espera = { fn, t: setInterval(() => {
+        if (!document.body.contains(enviar)) return cancelarEspera('Envío cancelado: cambiaste de pantalla');
+        s--; cuenta.textContent = String(s); if (s <= 0) { const go = espera.fn; cancelarEspera(); go(); } }, 1000) };
+      ta.disabled = true; canal.disabled = true;
+      enviar.replaceChildren(ico('next', 18), ' Mandar ya');
+      conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status', 'data-esperando': '1' },
+        h('div', {}, 'Se manda a ', h('b', {}, e.nombre), ' por ' + nombreCanal + ' en ', cuenta, ' s.'),
+        h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => cancelarEspera('Envío cancelado: el texto sigue acá') }, 'Deshacer'))));
+      return;
+    }
     if (!ta.value.trim()) return toast('Escribí la respuesta primero');
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
     abrirCanal(e, canal.value, ta.value); if (!hay) return;
@@ -486,7 +502,7 @@ function vHilo(app, id) {
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card' }, ta));
   else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá (Cmd+Enter o Ctrl+Enter en la compu). Los demás canales abren la app con el texto y te preguntan si lo mandaste.')));
+    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). Los demás canales abren la app con el texto y te preguntan si lo mandaste.')));
 }
 
 /* mails */
