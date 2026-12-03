@@ -391,7 +391,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
         h('button', { class: 'sec', type: 'button', onclick: () => conf.replaceChildren() }, 'Todavía no'))));
   } }, [ico('next', 18), ' Enviar']);
   canal.addEventListener('change', pintar); pintar();
-  ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && matchMedia('(pointer:fine)').matches) { ev.preventDefault(); enviar.click(); } });
+  ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); enviar.click(); } });
   const herr = [ia.boton, ...extras].filter(Boolean);
   return h('div', { class: 'envio' }, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
@@ -439,7 +439,7 @@ function listaHilos(sel) {
   const todos = hilos(), cuenta = k => todos.filter(x => k === 'todos' || x.canales.includes(k)).length;
   const caja = h('div', { class: 'izq' }), lista = h('div'), info = h('small', { class: 'sp' });
   caja.append(h('div', { class: 'row filtrocanal' }, CANALES_BANDEJA.map(k =>
-    h('button', { class: k === bandCanal ? '' : 'sec', onclick: () => { bandCanal = k; bandPag = 1; ruta(); } }, k === 'todos' ? null : icCanal(k), (k === 'todos' ? 'Todos' : CANALES[k][0]) + ' ' + cuenta(k)))));
+    h('button', { class: k === bandCanal ? '' : 'sec', onclick: ev => { bandCanal = k; bandPag = 1; if (k === 'tiktok' || $('.dos textarea[data-editado]') === null) return ruta(); caja.querySelectorAll('.filtrocanal button').forEach(x => x.className = x === ev.currentTarget ? '' : 'sec'); pintar(); } }, k === 'todos' ? null : icCanal(k), (k === 'todos' ? 'Todos' : CANALES[k][0]) + ' ' + cuenta(k)))));
   if (bandCanal === 'tiktok') caja.append(h('div', { class: 'banner info' }, 'TikTok no tiene API abierta para mensajes directos: se atiende desde la app de TikTok y se anota acá. Comentarios y leads de anuncios sí se pueden integrar.'));
   const q = h('input', { type: 'search', placeholder: 'Buscar cliente, @instagram o texto', value: bandQ, oninput: ev => { bandQ = ev.target.value; bandPag = 1; pintar(); } });
   const solo = h('input', { type: 'checkbox', style: 'width:auto', checked: bandSolo, onchange: ev => { bandSolo = ev.target.checked; bandPag = 1; pintar(); } });
@@ -452,7 +452,7 @@ function listaHilos(sel) {
     lista.replaceChildren();
     if (!l.length) lista.append(h('p', { class: 'vacio' }, 'Sin conversaciones con este filtro'));
     l.slice(0, bandPag * POR_PAG).forEach(x => lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
-      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre), h('small', {}, hace(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto' })),
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre), h('small', {}, hace(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
       h('small', {}, x.canales.map(icCanal), ' ' + (x.ult.resumen || '').slice(0, 70)))));
     if (l.length > bandPag * POR_PAG) lista.append(h('button', { class: 'sec', style: 'width:100%', onclick: () => { bandPag++; pintar(); } }, `Ver más (${l.length - bandPag * POR_PAG} restantes)`));
   }
@@ -480,13 +480,13 @@ function vHilo(app, id) {
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
   const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : h('p', { class: 'vacio' }, 'Sin mensajes todavía'));
-  der.append(caja);
+  der.append(caja); requestAnimationFrame(() => { caja.scrollTop = caja.scrollHeight; });   // lo último que dijo el cliente, a la vista
   const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
   const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card' }, ta));
   else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá (Enter en la compu). Los demás canales abren la app con el texto y te preguntan si lo mandaste.')));
+    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá (Cmd+Enter o Ctrl+Enter en la compu). Los demás canales abren la app con el texto y te preguntan si lo mandaste.')));
 }
 
 /* mails */
@@ -500,7 +500,7 @@ function vSinAsignar(app) {
     q.addEventListener('input', () => {
       const t = q.value.trim().toLowerCase(); res.replaceChildren(); if (t.length < 2) return;
       EMP.filter(e => (e.nombre + ' ' + (e.instagram || '') + ' ' + (e.email || '')).toLowerCase().includes(t)).slice(0, 5)
-        .forEach(e => res.append(h('button', { class: 'sec', style: 'width:100%;justify-content:flex-start;margin-top:6px', onclick: () => asignarMail(f, e) }, e.nombre + ' · ' + e.etapa)));
+        .forEach(e => res.append(h('button', { class: 'sec', style: 'width:100%;justify-content:flex-start;margin-top:6px', onclick: async ev => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await asignarMail(f, e); } finally { b.disabled = false; } } }, e.nombre + ' · ' + e.etapa)));
     });
     app.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, f.contraparte), h('small', {}, (f.direccion === 'in' ? 'recibido' : 'enviado') + ' · ' + fmtF(f.fecha))),
       h('small', {}, (f.asunto || '') + (f.resumen ? ' — ' + f.resumen.slice(0, 120) : '')), q, res,
@@ -673,7 +673,7 @@ function abrirMenu() { $('#lateral').inert = false; $('#lateral').classList.add(
 function franjaClaudio() {
   const av = avisos().slice(0, 3), c = CL();
   return h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, h('b', {}, c.nombre + ' te marca'), h('small', {}, av.length ? 'Lo más urgente ahora' : 'Nada urgente por ahora')), h('a', { class: 'btn sec', href: '#/claudio' }, 'Ver todo')),
-    ...av.map(a => { const e = POR_ID.get(a.emp); return h('a', { class: 'item', href: '#/hilo/' + (e ? e.id : ''), style: 'padding:8px 0;border-top:1px solid var(--border);margin-top:8px' }, h('div', { class: 'row' }, chipP(a.p), h('b', { class: 'sp' }, e ? e.nombre : a.texto)), h('small', {}, a.razon)); }));
+    ...av.map(a => { const e = POR_ID.get(a.emp); return h('a', { class: 'item', href: e ? '#/hilo/' + e.id : '#/tareas', style: 'padding:8px 0;border-top:1px solid var(--border);margin-top:8px' }, h('div', { class: 'row' }, chipP(a.p), h('b', { class: 'sp' }, e ? e.nombre : a.texto)), h('small', {}, a.razon)); }));
 }
 
 /* ---------- Fase 6: prospección (cola del día, embudo, respuesta por rubro). No envía nada solo: cada contacto lo mandás vos. ---------- */

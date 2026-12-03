@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="futuro.css">
 </head>
 <body>
-<a class="salto" href="#app" onclick="document.getElementById('app').focus()">Saltar al contenido</a>
+<a class="salto" href="#app" onclick="event.preventDefault();document.getElementById('app').focus()">Saltar al contenido</a>
 <aside id="lateral" aria-label="Menú principal">
   <nav id="menu-items" aria-label="Secciones"></nav>
   <div id="pie"><div id="pie-acciones" class="row"></div><span id="sub"></span></div>

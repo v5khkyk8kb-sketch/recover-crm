@@ -30,7 +30,7 @@ const pesos = n => '$' + Math.round(n).toLocaleString('es-UY');
 function calcular(items, descManual) {
   const lineas = items.filter(i => PROD[i.c] && i.q > 0).map(i => ({ ...i, prod: PROD[i.c], sub: PROD[i.c].p * i.q }));
   const unidades = lineas.filter(l => l.prod.cat !== 'sesion').reduce((a, l) => a + l.q, 0);
-  const auto = descVolumen(unidades), desc = Math.min(20, descManual != null && descManual !== '' ? +descManual : auto);
+  const auto = descVolumen(unidades), desc = Math.max(0, Math.min(20, descManual != null && descManual !== '' ? (+descManual || 0) : auto));
   const bruto = lineas.reduce((a, l) => a + l.sub, 0);
   const base = lineas.filter(l => l.prod.cat !== 'sesion').reduce((a, l) => a + l.sub, 0);
   const total = bruto - base * desc / 100;
@@ -59,7 +59,7 @@ const hoy = () => ahora().slice(0, 10);   // fecha local del dispositivo (no UTC
 const sumar = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const ahora = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 let toastT = null;
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), /no se guard|error|falt|inv[aá]lid/i.test(t) ? 5000 : 2200); }
+function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms || (/no se (pudo )?guard|error|falt|inv[aá]lid|no se pudo/i.test(t) ? 5000 : 2200)); }
 const fmtF = f => { if (!f) return ''; const [a, m, d] = f.slice(0, 10).split('-'); return `${d}/${m}/${a}`; };
 const dias = f => Math.round((new Date(hoy() + 'T12:00:00') - new Date(f.slice(0, 10) + 'T12:00:00')) / 864e5);
 
@@ -360,7 +360,9 @@ function vContactos(app) {
 }
 function segmentosUI() {
   if (!S.segmentos.length) return h('span');
-  return h('div', {}, S.segmentos.map((s, i) => h('span', { class: 'chip', onclick: () => { S.filtros = { ...s.f }; guardar(); ruta(); }, oncontextmenu: ev => { ev.preventDefault(); if (confirm('Borrar segmento ' + s.n + '?')) { S.segmentos.splice(i, 1); guardar(); ruta(); } } }, s.n)));
+  return h('div', { class: 'row segs' }, S.segmentos.map((s, i) => h('span', { class: 'seg' },
+    h('button', { class: 'sec', type: 'button', onclick: () => { S.filtros = { ...s.f }; guardar(); ruta(); } }, s.n),
+    h('button', { class: 'sec seg-x', type: 'button', 'aria-label': 'Borrar filtro ' + s.n, onclick: () => { if (confirm('¿Borrar el filtro guardado "' + s.n + '"?')) { S.segmentos.splice(i, 1); guardar(); ruta(); } } }, '×'))));
 }
 
 /* ---- ficha ---- */
@@ -425,7 +427,7 @@ function vEmpresa(app, id) {
 
 /* ---- pipeline ---- */
 function vPipeline(app) {
-  app.append(h('h2', {}, 'Pipeline'), h('small', {}, 'Los Leads no se muestran acá (están en Contactos). Tocá una tarjeta para mover de etapa.'));
+  app.append(h('h2', {}, 'Pipeline'), h('small', {}, 'Los Leads no se muestran acá (están en Contactos). Tocá una tarjeta para abrir la ficha, o el botón → para pasarla a la etapa siguiente.'));
   const k = h('div', { class: 'kanban' });
   ETAPAS.filter(x => x !== 'Lead').forEach(et => {
     const l = EMP.filter(e => e.etapa === et && !(e.segmento_gabriel && S.filtros.gabriel !== false)).sort((a, b) => (b.ultimo_contacto || '').localeCompare(a.ultimo_contacto || ''));
@@ -493,8 +495,9 @@ function vCotizar(app, arg) {
         wa && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn sec', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) }, 'WhatsApp'),
         h('button', { class: 'sec', onclick: () => imprimir(e, { ...C, fecha: hoy() }) }, 'PDF')),
       h('div', { class: 'row' },
-        h('button', { onclick: () => {
+        h('button', { onclick: ev => {
           if (!r.lineas.length) return toast('Agregá al menos un producto');
+          if (ev.currentTarget.disabled) return; ev.currentTarget.disabled = true;
           S.cotizaciones.push({ ...JSON.parse(JSON.stringify(C)), id: 'c' + Date.now(), empresa_id: e.id, fecha: hoy(), desc: r.desc, total: r.total }); guardar();
           cambiar(e.id, { valor_estimado: r.total }); nota(e.id, 'nota', 'interno', 'Cotización: ' + resumenItems(C.items) + ' — ' + pesos(r.total));
           if (ETAPAS.indexOf(e.etapa) < ETAPAS.indexOf('Cotización')) moverEtapa(POR_ID.get(e.id), 'Cotización');
@@ -513,7 +516,8 @@ function registrarVenta(e, C, r) {
   const dir = prompt('Dirección de entrega (o "retiro"):', e.direccion || ''); if (dir === null) return;
   const ciudad = prompt('Ciudad:', e.localidad || e.departamento || ''); if (ciudad === null) return;
   const totalTxt = prompt('Total cobrado (pesos):', Math.round(r.total)); if (totalTxt === null) return;
-  const limpio = String(totalTxt).replace(/[^\d.,]/g, ''), total = totalTxt.trim() ? +(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : limpio.replace(',', '.')) : r.total;   // acepta $3.950, 3950 o 3950,50 if (!isFinite(total) || total <= 0) return toast('Total inválido');
+  const limpio = String(totalTxt).replace(/[^\d.,]/g, ''), total = totalTxt.trim() ? +(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : limpio.replace(',', '.')) : r.total;   // acepta $3.950, 3950 o 3950,50
+  if (!isFinite(total) || total <= 0) return toast('Total inválido');
   const costo = costoDe(C.items);
   S.ventas.push({ id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
     items: JSON.parse(JSON.stringify(C.items.filter(i => PROD[i.c] && i.q > 0))), total, pago: C.pago, entrega: C.entrega,
@@ -567,7 +571,7 @@ function vMes(app, arg, pend) {
   const nombre = new Date(a, m - 1, 1).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' });
   const porDia = {}; pend.forEach(t => { if (t.vence && t.vence.startsWith(ym)) (porDia[t.vence] = porDia[t.vence] || []).push(t); });
   S.ventas.forEach(v => { if (v.fecha.startsWith(ym)) (porDia['v' + v.fecha] = porDia['v' + v.fecha] || []).push(v); });
-  app.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/tareas/' + mov(-1) }, '‹'), h('b', { class: 'sp', style: 'text-align:center' }, nombre), h('a', { class: 'btn sec', href: '#/tareas/' + mov(1) }, '›')));
+  app.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/tareas/' + mov(-1), 'aria-label': 'Mes anterior' }, '‹'), h('b', { class: 'sp', style: 'text-align:center' }, nombre), h('a', { class: 'btn sec', href: '#/tareas/' + mov(1), 'aria-label': 'Mes siguiente' }, '›')));
   const grid = h('div', { class: 'mes' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(d => h('small', {}, d)));
   const off = (new Date(a, m - 1, 1).getDay() + 6) % 7, nd = new Date(a, m, 0).getDate();
   for (let i = 0; i < off; i++) grid.append(h('span'));
@@ -594,7 +598,7 @@ function vMas(app) {
   if (typeof cambiarNombreClaudio === 'function') app.append(h('h2', {}, 'Asistente'), h('div', { class: 'card' }, h('p', {}, 'El asistente se llama ' + CL().nombre + '. Lo ven todos los usuarios del CRM, por eso para cambiarlo se pide confirmación dos veces.'), h('button', { class: 'sec', type: 'button', onclick: cambiarNombreClaudio }, 'Cambiar nombre del asistente')));
   if (window.Notification) {
     const est = h('small', {}, 'Estado: ' + ({ granted: 'activados', denied: 'bloqueados en el navegador', default: 'sin activar' }[Notification.permission] || ''));
-    app.append(h('h2', {}, 'Avisos'), h('div', { class: 'card' }, h('p', {}, 'Un aviso del sistema cuando llega un mensaje nuevo y no tenés la app a la vista. Funciona con la app abierta (en otra pestaña o en segundo plano). Con la app cerrada no llegan avisos todavía.'),
+    app.append(h('h2', {}, 'Avisos'), h('div', { class: 'card' }, h('p', {}, 'Un aviso del sistema cuando llega un mensaje nuevo y no tenés la app a la vista. Funciona con la app abierta y también cerrada, en los dispositivos donde los actives.'),
       h('button', { class: 'sec', onclick: async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos activados' : 'No se activaron los avisos'); if (r === 'granted') await suscribirPush(true); ruta(); } }, 'Activar avisos de mensajes nuevos'), est,
       h('small', {}, 'Con la app cerrada: ' + (S.pushOk === true ? 'activado en este dispositivo ✅' : S.pushOk === false ? 'no se pudo activar' : 'se activa junto con los avisos'))));
   }
@@ -610,9 +614,10 @@ let refrescando = false, repetir = false, hayNuevoSinPintar = false;
 const fechaCorta = v => v && String(v).replace('T', ' ').slice(0, 16);
 const escribiendo = () => {
   const a = document.activeElement;
-  if (a && /^(TEXTAREA|INPUT)$/.test(a.tagName) && a.type !== 'checkbox' && (a.value || '').trim()) return true;
+  if (a && a.tagName === 'INPUT' && a.type !== 'checkbox' && (a.value || '').trim() && a.dataset.editado) return true;
+  if (a && a.tagName === 'TEXTAREA' && (a.value || '').trim() && a.dataset.editado) return true;
   if (/^#\/cotizar/.test(location.hash)) return true;                                       // la cotización armada vive solo en pantalla
-  return [...document.querySelectorAll('textarea')].some(t => (t.value || '').trim());       // borrador escrito aunque el foco esté en un botón o selector
+  return [...document.querySelectorAll('textarea')].some(t => (t.value || '').trim() && t.dataset.editado);   // solo cuenta si lo tocaste (los borradores de la IA no frenan el refresco)       // borrador escrito aunque el foco esté en un botón o selector
 };
 async function refrescarMensajes() {
   if (!db) return;
@@ -640,6 +645,7 @@ async function refrescarMensajes() {
       try { if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Recover CRM', { body: 'Mensaje nuevo de ' + quien, icon: 'icon-192.png', tag: 'mensaje-nuevo' }); } catch (_) {}
     }
     if (escribiendo()) { hayNuevoSinPintar = true; return; }                 // no te piso lo que estás escribiendo
+    if (/^#\/(prospeccion|meta|instagram|contactos|sombra)/.test(location.hash)) { marcarMenu((location.hash.split('/')[1] || 'hoy')); return; }   // vistas que no muestran mensajes: no se recargan (perdían la vista previa, la página o pedían métricas de nuevo)
     const y = window.scrollY; ruta(); window.scrollTo(0, y);
   } catch (err) { console.error('tiempo real', err); }
   finally { refrescando = false; if (repetir) { repetir = false; refrescarMensajes(); } }
@@ -661,6 +667,10 @@ function activarTiempoReal() {
     if (data && data[0] && data[0].id > ult) refrescarMensajes();
   }, 30000);
   window.addEventListener('hashchange', () => { hayNuevoSinPintar = false; });
+  document.addEventListener('input', ev => { if (ev.target && /^(TEXTAREA|INPUT)$/.test(ev.target.tagName)) ev.target.dataset.editado = '1'; }, true);
+  document.addEventListener('focusout', () => setTimeout(() => {                 // al salir del texto, pinto lo que llegó mientras escribías
+    if (hayNuevoSinPintar && !escribiendo()) { hayNuevoSinPintar = false; const y = window.scrollY; ruta(); window.scrollTo(0, y); }
+  }, 300), true);
 }
 
 /* ---------- avisos push (app cerrada) ---------- */
@@ -668,7 +678,7 @@ const b64aBytes = t => { const p = '='.repeat((4 - t.length % 4) % 4), r = atob(
 async function suscribirPush(avisar) {
   try {
     if (!db || !CFG.vapid || !('serviceWorker' in navigator) || !('PushManager' in window)) { S.pushOk = false; if (avisar) toast('Este navegador no soporta avisos con la app cerrada (en iPhone hay que instalar la app en el inicio)'); return false; }
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('el service worker no respondió; recargá la app y probá de nuevo')), 8000))]);
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(CFG.vapid) });
     const j = sub.toJSON();

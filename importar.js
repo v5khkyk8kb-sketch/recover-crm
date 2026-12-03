@@ -86,15 +86,16 @@ function vistaPreviaImport(zona, r, nombreArchivo) {
   const agregar = h('button', { class: 'enviar', type: 'button', disabled: !r.nuevos.length, onclick: async () => {
     if (!db) return toast('Importar necesita la base conectada');
     if (!confirm('Se van a agregar ' + r.nuevos.length + ' leads nuevos al CRM. ¿Confirmás?')) return;
-    agregar.disabled = true; let ok = 0;
+    agregar.disabled = true; let ok = 0, fallo = '';
     for (let i = 0; i < r.nuevos.length; i += 200) {
       const lote = r.nuevos.slice(i, i + 200).map(x => ({ ...x, origen: ['importado ' + hoy()], etapa: 'Lead' }));
       const { data, error } = await db.from('empresas').insert(lote).select();
-      if (error) { toast('No se pudo guardar: ' + error.message); console.error('importar', error); break; }
+      if (error) { fallo = error.message; console.error('importar', error); break; }
       seed.empresas.push(...data); ok += data.length;
     }
-    if (ok) { await db.from('auditoria').insert({ accion: 'empresas.importar', tabla: 'empresas', registro_id: '-', detalle: { archivo: nombreArchivo, agregadas: ok } }); armar(); toast(ok + ' leads agregados'); ruta(); }
-    else agregar.disabled = false;
+    if (ok) { await db.from('auditoria').insert({ accion: 'empresas.importar', tabla: 'empresas', registro_id: '-', detalle: { archivo: nombreArchivo, agregadas: ok } }); armar(); }
+    if (fallo) { toast((ok ? 'Se agregaron ' + ok + ' de ' + r.nuevos.length + '. ' : '') + 'No se pudo guardar el resto: ' + fallo, 9000); if (ok) setTimeout(ruta, 9000); else agregar.disabled = false; }
+    else { toast(ok + ' leads agregados'); ruta(); }
   } }, 'Agregar ' + r.nuevos.length + ' leads');
   zona.replaceChildren(h('div', { class: 'card' }, h('b', {}, 'Vista previa · ' + nombreArchivo),
     h('div', { class: 'kpis' }, kpi(r.nuevos.length, 'nuevos'), kpi(r.duplicados.length, 'ya existen' + (bloq ? ' (' + bloq + ' en No contactar)' : '')), kpi(r.invalidos.length, 'inválidos')),

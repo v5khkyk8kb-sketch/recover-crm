@@ -55,7 +55,7 @@ async function crearEmbajador(nombre, ig, tel) {
   if (!nombre) return toast('Poné el nombre');
   const t = normalizarTel(tel); if (t === undefined) return toast('No reconozco ese teléfono. Usá 09X XXX XXX o +código de país');
   const dup = ig ? EMP.find(e => (e.instagram || '').toLowerCase() === ig) : null;
-  if (dup) { toast('Ya existe: ' + dup.nombre); return hacerEmbajador(dup); }
+  if (dup) { if (enEmb(dup)) return toast('Ya es embajador: ' + dup.nombre); toast('Ya existe: ' + dup.nombre); return hacerEmbajador(dup); }
   const fila = { nombre, rubro: 'Embajador', instagram: ig || null, telefono: t || null, telefono_tipo: t ? (t.startsWith('+5989') ? 'movil' : null) : null, etapa: 'Lead', prioridad: null,
     origen: ['embajadores'], etiquetas: [EMB], campos: { emb: { estado: 'Candidato' } }, duenio: 'joaquin' };
   let nueva;
@@ -131,7 +131,7 @@ function vEmbajadores(app, arg) {
   });
   const nn = h('input', { placeholder: 'Nombre', 'aria-label': 'Nombre' }), ni = h('input', { placeholder: '@instagram', 'aria-label': 'Instagram' }), nt = h('input', { placeholder: 'Teléfono (opcional)', 'aria-label': 'Teléfono', inputmode: 'tel' });
   app.append(h('details', { class: 'card' }, h('summary', {}, [ico('heart', 18), ' Agregar embajador']), h('small', {}, 'Si ya está en el CRM:'), q, res,
-    h('small', { style: 'display:block;margin-top:10px' }, 'Si es nuevo:'), nn, h('div', { class: 'row' }, ni, nt), h('button', { onclick: () => crearEmbajador(nn.value, ni.value, nt.value) }, 'Crear y agregar')));
+    h('small', { style: 'display:block;margin-top:10px' }, 'Si es nuevo:'), nn, h('div', { class: 'row' }, ni, nt), h('button', { onclick: async ev => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await crearEmbajador(nn.value, ni.value, nt.value); } finally { b.disabled = false; } } }, 'Crear y agregar')));
 
   app.append(h('div', { class: 'row' }, [['todos', 'Todos (' + todos.length + ')'], ['hoy', 'Para hoy (' + pend.length + ')'], ['candidatos', 'Candidatos (' + cand.length + ')'], ['activos', 'Activos (' + act.length + ')']]
     .map(([k, n]) => h('a', { class: 'btn ' + (tab === k ? '' : 'sec'), href: '#/embajadores/' + k }, n))));

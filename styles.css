@@ -150,9 +150,9 @@ details summary{cursor:pointer;font-weight:600;min-height:32px}
 .filtrocanal{margin:8px 0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.filtrocanal button{padding:6px 12px;min-height:40px;white-space:nowrap;font-size:14px}
 .hilo.sel{border-color:var(--brand);border-width:2px}.punto{width:10px;height:10px;border-radius:50%;background:var(--bad)}
 .dos{display:grid;grid-template-columns:1fr;gap:16px}.dos .izq{display:none}
-@media(min-width:900px){.dos{grid-template-columns:350px 1fr}.dos .izq{display:block;max-height:calc(100vh - 110px);overflow:auto;padding-right:4px}.volver{display:none}}
+@media(min-width:900px){.dos{grid-template-columns:350px 1fr}.dos .izq{display:block;max-height:calc(100vh - 110px);overflow:auto;padding-right:4px}.dos .volver{display:none}}
 .chat{display:flex;flex-direction:column;gap:8px;margin:12px 0;max-height:50vh;overflow:auto}
-.burbuja{max-width:88%;padding:8px 12px;border-radius:16px;background:var(--surface);border:1px solid var(--border)}.burbuja small{display:block;font-size:11px}
+.burbuja{overflow-wrap:anywhere;max-width:88%;padding:8px 12px;border-radius:16px;background:var(--surface);border:1px solid var(--border)}.burbuja small{display:block;font-size:11px}
 .burbuja.out{align-self:flex-end;background:var(--brand-soft);border-color:transparent}.burbuja.in{align-self:flex-start}.burbuja.int{align-self:center;opacity:.85;font-size:13px}
 .canal-ic{display:inline-flex;vertical-align:middle;margin-right:2px}
 .canal-whatsapp{color:#25a35a}.canal-instagram{color:#d6336c}.canal-facebook{color:#1877f2}.canal-tiktok{color:var(--text)}.canal-mail{color:var(--text-2)}.canal-telefono{color:var(--brand)}.canal-mercadolibre{color:#b58900}
