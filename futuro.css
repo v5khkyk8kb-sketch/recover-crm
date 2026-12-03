@@ -32,8 +32,10 @@ h2{text-transform:uppercase;letter-spacing:.09em;font-size:20px;font-weight:800;
 h2::before{content:"";width:4px;height:22px;border-radius:2px;background:linear-gradient(180deg,var(--brand),var(--acento));box-shadow:0 0 12px var(--brand);flex:0 0 auto;-webkit-text-fill-color:initial}
 h3{font-family:var(--mono);letter-spacing:.16em;color:var(--brand);font-size:11px;display:flex;align-items:center;gap:8px}
 h3::after{content:"";height:1px;flex:1;background:linear-gradient(90deg,var(--border),transparent)}
-small,.chip,.kpi small,#menu-items h4,#tabs a{font-family:var(--mono);letter-spacing:.02em}
-small{font-size:12px}
+.chip,.kpi small,#menu-items h4,#tabs a{font-family:var(--mono);letter-spacing:.02em}
+small{font-size:13px;letter-spacing:0;line-height:1.45}
+body{line-height:1.55}
+.card p{line-height:1.5}
 
 /* encabezado */
 header{background:linear-gradient(180deg,rgba(5,10,24,.92),rgba(5,10,24,.7));-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);border-bottom:1px solid var(--border);position:sticky}
@@ -142,3 +144,35 @@ a{color:var(--brand)}
 /* variante clara: los botones secundarios llevan texto de color, no blanco */
 :root[data-theme=light] button.sec,:root[data-theme=light] .btn.sec{color:var(--brand);background:rgba(10,123,209,.08);border:1px solid var(--border)}
 :root[data-theme=light] button:disabled{opacity:.5}
+
+/* ---- avisos: nunca tapan botones. En celular salen arriba, bajo el encabezado ---- */
+@media(max-width:899px){#toast{bottom:auto;top:calc(66px + env(safe-area-inset-top));max-width:calc(100vw - 32px);font-size:14px;line-height:1.4;text-align:center}
+  #toast{transform:translateX(-50%) translateY(-8px)}#toast.on{transform:translateX(-50%)}}
+#toast{z-index:200}
+
+/* ---- pantalla de entrada ---- */
+body.login header{display:none}
+body.login main{max-width:460px;padding:calc(28px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom))}
+.login-wrap{display:flex;flex-direction:column;gap:18px}
+.login-marca{text-align:center;padding:8px 0 2px}
+.login-marca img{display:block;margin:0 auto 14px;height:auto;max-width:60%;filter:drop-shadow(0 0 18px rgba(25,227,255,.55))}
+.login-marca h1{font-size:28px;line-height:1.15;margin:0 0 6px;font-weight:800;letter-spacing:-.01em;background:linear-gradient(90deg,var(--text) 30%,var(--brand));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+.login-marca p{margin:0;color:var(--text-2);font-size:15px}
+.login-card{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015)),var(--surface);border:1px solid rgba(25,227,255,.35);border-radius:16px;padding:22px 20px;box-shadow:var(--shadow),0 0 50px rgba(25,227,255,.12);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.login-form{display:flex;flex-direction:column;gap:8px}
+.login-form label{font-size:14px;font-weight:700;margin-top:6px}
+.login-form input{min-height:50px;font-size:16px;padding:12px 14px}
+.campo-clave{position:relative}.campo-clave input{padding-right:96px}
+.campo-clave .ojo{position:absolute;right:6px;top:6px;min-height:38px;padding:4px 12px;font-size:13px;font-weight:700;background:rgba(25,227,255,.1);color:var(--brand);border:1px solid var(--border);box-shadow:none;border-radius:8px}
+.login-form .grande{min-height:52px;font-size:16px;width:100%}
+.login-form .enviar{margin-top:10px}
+.login-form .o{display:flex;align-items:center;gap:12px;color:var(--text-2);font-size:13px;margin:14px 0 6px}
+.login-form .o::before,.login-form .o::after{content:"";flex:1;height:1px;background:var(--border)}
+.login-form .ayuda{margin:6px 2px 0;font-size:13px;color:var(--text-2);text-align:center}
+.aviso-login{margin:6px 0 2px;padding:12px 14px;border-radius:10px;font-size:14px;line-height:1.4;font-weight:600;border:1px solid var(--border)}
+.aviso-login[hidden]{display:none}
+.aviso-login.bad{background:var(--bad-soft);border-color:rgba(255,77,121,.55);color:var(--bad)}
+.aviso-login.warn{background:var(--warn-soft);border-color:rgba(255,194,51,.5);color:var(--warn)}
+.aviso-login.ok{background:var(--ok-soft);border-color:rgba(61,255,163,.5);color:var(--ok)}
+.login-pie{text-align:center;color:var(--text-2);font-size:13px;margin:0}
+@media(min-height:760px){body.login main{padding-top:calc(7vh + env(safe-area-inset-top))}}

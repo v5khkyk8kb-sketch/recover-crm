@@ -144,22 +144,45 @@ async function cargarDesdeBase() {
 }
 function pantallaLogin(msg) {
   document.body.classList.add('login');
-  const mail = h('input', { type: 'email', placeholder: 'tu mail', autocomplete: 'email' });
-  const mail2 = h('input', { type: 'email', placeholder: 'tu mail', autocomplete: 'username' });
-  const clave = h('input', { type: 'password', placeholder: 'tu contraseña', autocomplete: 'current-password' });
-  const entrar = async () => {
-    const { error } = await db.auth.signInWithPassword({ email: mail2.value.trim(), password: clave.value });
-    if (error) return toast('No pude entrar: ' + error.message);
+  const traducir = m => /invalid login credentials/i.test(m) ? 'Mail o contraseña incorrectos. Revisá cómo los escribiste, o pedí el link por mail (abajo).'
+    : /rate limit|too many|over_email/i.test(m) ? 'Se pidieron muchos mails seguidos. Esperá unos minutos y probá de nuevo.'
+    : /signups not allowed|user not found|not allowed/i.test(m) ? 'Ese mail no tiene usuario en el CRM. Pedile a Joaquín que lo agregue.'
+    : /network|fetch/i.test(m) ? 'No hay conexión. Revisá tu internet y probá de nuevo.' : 'No pude entrar: ' + m;
+  const aviso = h('div', { class: 'aviso-login', role: 'alert', 'aria-live': 'assertive', hidden: true });
+  const ver = (texto, tipo = 'bad') => { aviso.hidden = !texto; aviso.className = 'aviso-login ' + tipo; aviso.textContent = texto || ''; };
+  const mail = h('input', { id: 'l-mail', type: 'email', name: 'username', autocomplete: 'username', inputmode: 'email', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', placeholder: 'nombre@gmail.com', required: true });
+  const clave = h('input', { id: 'l-clave', type: 'password', name: 'password', autocomplete: 'current-password', placeholder: 'Tu contraseña', required: true });
+  const verClave = h('button', { type: 'button', class: 'ojo', 'aria-label': 'Mostrar contraseña', onclick: () => { const t = clave.type === 'password'; clave.type = t ? 'text' : 'password'; verClave.textContent = t ? 'Ocultar' : 'Mostrar'; verClave.setAttribute('aria-label', t ? 'Ocultar contraseña' : 'Mostrar contraseña'); } }, 'Mostrar');
+  const btnEntrar = h('button', { type: 'submit', class: 'enviar grande' }, 'Entrar');
+  const btnLink = h('button', { type: 'button', class: 'sec grande' }, 'Mandarme un link al mail');
+  const ocupado = (b, t) => { [btnEntrar, btnLink].forEach(x => x.disabled = !!t); b.dataset.t = b.dataset.t || b.textContent; b.textContent = t || b.dataset.t; };
+  const entrar = async ev => {
+    ev.preventDefault(); ver('');
+    if (!mail.value.trim() || !clave.value) return ver('Escribí tu mail y tu contraseña, o pedí el link por mail.', 'warn');
+    ocupado(btnEntrar, 'Entrando…');
+    const { error } = await db.auth.signInWithPassword({ email: mail.value.trim(), password: clave.value });
+    if (error) { ocupado(btnEntrar, null); return ver(traducir(error.message)); }
     location.reload();
   };
-  clave.addEventListener('keydown', ev => { if (ev.key === 'Enter') entrar(); });
-  $('#app').replaceChildren(h('h2', {}, 'Entrar'),
-    h('div', { class: 'card' }, h('b', {}, 'Con contraseña'), h('small', {}, 'La contraseña la definís en Supabase (Authentication → Users). Solo entran los mails autorizados.'), mail2, clave, h('button', { onclick: entrar }, 'Entrar')),
-    h('div', { class: 'card' }, h('b', {}, 'Con link al mail'), h('small', {}, 'Supabase limita los mails gratis a unos pocos por hora: si dice "rate limit", esperá o usá la contraseña.'), mail,
-      h('button', { class: 'sec', onclick: async () => {
-        const { error } = await db.auth.signInWithOtp({ email: mail.value.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
-        toast(error ? 'Error: ' + error.message : 'Listo, revisá tu mail y tocá el link');
-      } }, 'Mandarme el link')), ...(msg ? [h('p', { class: 'vacio' }, msg)] : []));
+  btnLink.addEventListener('click', async () => {
+    ver('');
+    if (!/^\S+@\S+\.\S+$/.test(mail.value.trim())) { mail.focus(); return ver('Escribí tu mail arriba y volvé a tocar este botón.', 'warn'); }
+    ocupado(btnLink, 'Enviando…');
+    const { error } = await db.auth.signInWithOtp({ email: mail.value.trim(), options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
+    ocupado(btnLink, null);
+    ver(error ? traducir(error.message) : 'Listo. Te mandamos un link a ' + mail.value.trim() + '. Abrí tu mail y tocá el link para entrar (mirá también en Spam).', error ? 'bad' : 'ok');
+  });
+  const form = h('form', { class: 'login-form', onsubmit: entrar, novalidate: true },
+    h('label', { for: 'l-mail' }, 'Tu mail'), mail,
+    h('label', { for: 'l-clave' }, 'Contraseña'), h('div', { class: 'campo-clave' }, clave, verClave),
+    aviso, btnEntrar,
+    h('div', { class: 'o' }, h('span', {}, 'o')),
+    btnLink, h('p', { class: 'ayuda' }, 'Si no te acordás la contraseña, el link te deja entrar sin escribirla.'));
+  $('#app').replaceChildren(h('div', { class: 'login-wrap' },
+    h('div', { class: 'login-marca' }, h('img', { src: 'logo.png', alt: 'Recover', width: 168 }), h('h1', {}, 'Bienvenido al CRM'), h('p', {}, 'Tus clientes, mensajes y ventas en un solo lugar.')),
+    h('div', { class: 'login-card' }, form),
+    msg ? h('p', { class: 'aviso-login warn' }, msg) : null,
+    h('p', { class: 'login-pie' }, '¿Problemas para entrar? Pedile ayuda a Joaquín.')));
 }
 function cargarLocal() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
