@@ -645,11 +645,33 @@ async function refrescarMensajes() {
       // aviso del sistema solo si no estás mirando la app (hay que activarlo antes en Más → Avisos)
       try { if (document.hidden && window.Notification && Notification.permission === 'granted') new Notification('Recover CRM', { body: 'Mensaje nuevo de ' + quien, icon: 'icon-192.png', tag: 'mensaje-nuevo' }); } catch (_) {}
     }
-    if (escribiendo()) { hayNuevoSinPintar = true; return; }                 // no te piso lo que estás escribiendo
+    if (escribiendo()) { hayNuevoSinPintar = true; avisoNuevos(entrantes); return; }   // no te piso lo que estás escribiendo: aviso fijo con Actualizar
     if (/^#\/(prospeccion|meta|instagram|contactos|sombra)/.test(location.hash)) { marcarMenu((location.hash.split('/')[1] || 'hoy')); return; }   // vistas que no muestran mensajes: no se recargan (perdían la vista previa, la página o pedían métricas de nuevo)
     const y = window.scrollY; ruta(); window.scrollTo(0, y);
   } catch (err) { console.error('tiempo real', err); }
   finally { refrescando = false; if (repetir) { repetir = false; refrescarMensajes(); } }
+}
+/* aviso fijo "Mensajes nuevos · Actualizar": aparece cuando llega algo mientras escribís; actualizar conserva lo que tenías escrito */
+let cuentaNuevos = 0, quienesNuevos = [];
+function avisoNuevos(entrantes) {
+  let el = document.getElementById('aviso-nuevos');
+  if (!entrantes) { cuentaNuevos = 0; quienesNuevos = []; if (el) el.remove(); return; }
+  cuentaNuevos += entrantes.length || 0;
+  entrantes.forEach(m => { const e = POR_ID.get(m.empresa_id), n = e ? e.nombre : 'un cliente'; if (!quienesNuevos.includes(n)) quienesNuevos.push(n); });
+  if (!cuentaNuevos) { if (!el) cuentaNuevos = 0; else return; }
+  const texto = (cuentaNuevos === 1 ? '1 mensaje nuevo' : cuentaNuevos ? cuentaNuevos + ' mensajes nuevos' : 'Hay cambios') + (quienesNuevos.length ? ' de ' + quienesNuevos.slice(0, 2).join(', ') + (quienesNuevos.length > 2 ? ' y ' + (quienesNuevos.length - 2) + ' más' : '') : '');
+  const nuevo = h('div', { id: 'aviso-nuevos', role: 'status', 'aria-live': 'polite' }, ico('inbox', 18), h('span', { class: 'sp' }, texto),
+    h('button', { type: 'button', onclick: actualizarConBorradores }, 'Actualizar'),
+    h('button', { type: 'button', class: 'sec cerrar', 'aria-label': 'Cerrar aviso', onclick: () => avisoNuevos(null) }, '×'));
+  if (el) el.replaceWith(nuevo); else document.body.append(nuevo);
+}
+function actualizarConBorradores() {
+  const guardados = {};
+  document.querySelectorAll('textarea[data-clave]').forEach(t => { if (t.dataset.editado && t.value.trim()) guardados[t.dataset.clave] = t.value; });
+  const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.clave : null;
+  hayNuevoSinPintar = false; avisoNuevos(null);
+  const y = window.scrollY; ruta(); window.scrollTo(0, y);
+  document.querySelectorAll('textarea[data-clave]').forEach(t => { if (guardados[t.dataset.clave] != null) { t.value = guardados[t.dataset.clave]; t.dataset.editado = '1'; if (t.dataset.clave === foco) t.focus(); } });
 }
 function activarTiempoReal() {
   let t = null;
@@ -667,10 +689,10 @@ function activarTiempoReal() {
     const ult = Math.max(0, ...S.mensajes.map(m => typeof m.id === 'number' ? m.id : 0));
     if (data && data[0] && data[0].id > ult) refrescarMensajes();
   }, 30000);
-  window.addEventListener('hashchange', () => { hayNuevoSinPintar = false; });
+  window.addEventListener('hashchange', () => { hayNuevoSinPintar = false; avisoNuevos(null); });
   document.addEventListener('input', ev => { if (ev.target && /^(TEXTAREA|INPUT)$/.test(ev.target.tagName)) ev.target.dataset.editado = '1'; }, true);
   document.addEventListener('focusout', () => setTimeout(() => {                 // al salir del texto, pinto lo que llegó mientras escribías
-    if (hayNuevoSinPintar && !escribiendo()) { hayNuevoSinPintar = false; const y = window.scrollY; ruta(); window.scrollTo(0, y); }
+    if (hayNuevoSinPintar && !escribiendo()) actualizarConBorradores();
   }, 300), true);
 }
 

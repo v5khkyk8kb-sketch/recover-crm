@@ -189,3 +189,8 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .segs{gap:6px;margin:6px 0}.seg{display:inline-flex;gap:2px}.seg button{min-height:40px;padding:6px 12px;border-radius:99px 0 0 99px}.seg .seg-x{border-radius:0 99px 99px 0;padding:6px 10px;font-size:18px}
 :root[data-theme=light] button.ok,:root[data-theme=light] .btn.ok{color:#02140c}
 :root[data-theme=light] .envio-fila .enviar,:root[data-theme=light] button.enviar{background:linear-gradient(135deg,#0a8fb0,#2f6bff 50%,#7b4bff);color:#fff}
+/* aviso fijo de mensajes nuevos mientras escribís */
+#aviso-nuevos{position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:45;display:flex;align-items:center;gap:10px;width:min(560px,calc(100% - 24px));padding:8px 8px 8px 14px;border-radius:14px;background:rgba(8,16,36,.94);border:1px solid var(--brand);box-shadow:0 0 24px rgba(25,227,255,.35);color:var(--text);backdrop-filter:blur(10px);animation:avisoBaja .25s ease-out}
+#aviso-nuevos .sp{font-size:14px;line-height:1.3;overflow-wrap:anywhere}#aviso-nuevos button{min-height:40px;padding:6px 14px;white-space:nowrap}#aviso-nuevos .cerrar{padding:6px 12px;font-size:18px}
+:root[data-theme=light] #aviso-nuevos{background:rgba(255,255,255,.96)}
+@keyframes avisoBaja{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}

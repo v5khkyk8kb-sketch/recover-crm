@@ -372,6 +372,7 @@ async function enviarMeta(e, canal, ta, key, boton) {
   } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
 }
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
+  ta.dataset.clave = e.id + '|' + (key || 'hilo');   // para conservar lo escrito si se actualiza la pantalla
   const canal = h('select', { 'aria-label': 'Canal de envío' }, ['whatsapp', 'instagram', 'facebook', 'mercadolibre', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, canalPref) }, CANALES[k][0])));
   const conf = h('div', { 'aria-live': 'polite' });
   const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
