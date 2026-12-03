@@ -4,6 +4,7 @@
    - Canal: por el canal del PRIMER mensaje que les mandamos, cuántos respondieron después (por cualquier canal).
    El período filtra por la fecha de ese primer mensaje (los contactos sin mensajes registrados solo cuentan en "Todo"). */
 let rendPeriodo = '90', rendMin = 5;
+const pl = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
 const AVANZO = ['Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'];
 
 function datosRendimiento() {
@@ -57,7 +58,7 @@ function vRendimiento(app) {
   else app.append(h('div', { class: 'card rend' }, filas.map(([r, o]) => h('div', { class: 'rend-fila' },
     h('div', { class: 'row' }, h('b', { class: 'sp' }, r), h('span', { class: 'chip' }, pct(o.r, o.c) + ' resp.')),
     h('div', { class: 'tira' }, h('i', { class: o.r / o.c < 0.05 ? 'mal' : o.r / o.c < 0.12 ? 'ojo' : '', style: 'width:' + Math.round(o.r / o.c / maxR * 100) + '%' })),
-    h('small', {}, [o.c + ' contactados', o.r + ' respondieron', o.a + ' avanzaron', o.g ? o.g + (o.g === 1 ? ' ganado' : ' ganados') : null, o.v ? pesos(o.v) + ' vendido' : null].filter(Boolean).join(' · '))))));
+    h('small', {}, [pl(o.c, 'contactado', 'contactados'), pl(o.r, 'respondió', 'respondieron'), pl(o.a, 'avanzó', 'avanzaron'), o.g ? pl(o.g, 'ganado', 'ganados') : null, o.v ? pesos(o.v) + ' vendido' : null].filter(Boolean).join(' · '))))));
 
   // ---- por canal del primer mensaje
   const pc = {};
@@ -69,7 +70,7 @@ function vRendimiento(app) {
   else app.append(h('div', { class: 'card rend' }, canales.map(([k, o]) => h('div', { class: 'rend-fila' },
     h('div', { class: 'row' }, h('b', { class: 'sp' }, icCanal(k), ' ', (CANALES[k] || [k])[0]), h('span', { class: 'chip' }, pct(o.r, o.c) + ' resp.')),
     h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(o.r / Math.max(1, o.c) * 100) + '%' })),
-    h('small', {}, o.c + ' contactados · ' + o.r + ' respondieron · ' + o.a + ' avanzaron'))),
+    h('small', {}, [pl(o.c, 'contactado', 'contactados'), pl(o.r, 'respondió', 'respondieron'), pl(o.a, 'avanzó', 'avanzaron')].join(' · ')))),
     sinMsg ? h('small', { style: 'display:block;margin-top:8px' }, sinMsg + ' contactados no tienen mensajes registrados en el CRM (vienen de la planilla vieja): cuentan en rubros, no en canales.') : null));
 
   // ---- lectura rápida (solo con datos suficientes)
