@@ -422,7 +422,7 @@ function vEmpresa(app, id) {
   const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)' }), rc = h('select', {}, ['telefono', 'whatsapp', 'instagram', 'mail', 'nota'].map(x => h('option', { value: x }, x)));
   app.append(h('h3', {}, 'Historial'), h('div', { class: 'card' }, h('div', { class: 'row' }, rc, rn), h('button', { class: 'sec', onclick: () => { if (rn.value.trim()) { nota(e.id, rc.value, 'interno', rn.value.trim()); cambiar(e.id, { ultimo_contacto: ahora() }); ruta(); } } }, 'Agregar al historial')),
     ...msgsDe(e.id).map(m => h('div', { class: 'card' }, h('small', {}, [fmtF(m.fecha), m.canal, m.direccion === 'out' ? '→ enviado' : m.direccion === 'in' ? '← recibido' : 'nota'].join(' · ')), h('div', {}, m.resumen || ''))),
-    e.historial_resumen && h('div', { class: 'card' }, h('small', {}, 'Resumen del CRM anterior'), h('div', {}, e.historial_resumen)));
+    e.historial_resumen ? h('div', { class: 'card' }, h('small', {}, 'Resumen del CRM anterior'), h('div', {}, e.historial_resumen)) : '');
 }
 
 /* ---- pipeline ---- */
