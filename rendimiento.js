@@ -26,7 +26,7 @@ function vRendimiento(app) {
   const { porEmp, ventas } = datosRendimiento();
   const dias = rendPeriodo === 'todo' ? null : +rendPeriodo, desde = dias ? sumar(hoy(), -dias) : null;
   const enPeriodo = e => { if (!desde) return true; const o = porEmp.get(e.id); return !!o && o.primerOut.slice(0, 10) >= desde; };
-  const base = EMP.filter(e => contactado(e) && !(e.etiquetas || []).includes('embajador') && enPeriodo(e));
+  const base = EMP.filter(e => contactado(e) && e.rubro !== 'Consumidor final' && !(e.etiquetas || []).includes('embajador') && enPeriodo(e));   // los compradores de Mercado Libre no son prospección
 
   const selP = h('select', { 'aria-label': 'Período', onchange: ev => { rendPeriodo = ev.target.value; ruta(); } },
     [['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['todo', 'Todo']].map(([k, n]) => h('option', { value: k, selected: k === rendPeriodo }, n)));
@@ -37,7 +37,7 @@ function vRendimiento(app) {
   const vendido = base.reduce((s, e) => s + ((ventas.get(e.id) || {}).total || 0), 0);
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
   app.append(h('h2', {}, 'Rendimiento'),
-    h('small', {}, 'Dónde rinde prospectar: por rubro y por el canal del primer mensaje. Solo lee lo que ya está en el CRM.'),
+    h('small', {}, 'Dónde rinde prospectar: por rubro y por el canal del primer mensaje. Solo lee lo que ya está en el CRM (sin compradores de Mercado Libre ni embajadores).'),
     h('div', { class: 'row', style: 'margin:10px 0' }, selP, selM),
     h('div', { class: 'kpis' }, kpi(base.length.toLocaleString('es-UY'), 'contactados'), kpi(pct(resp.length, base.length), 'respondieron (' + resp.length + ')'),
       kpi(pct(avz.length, base.length), 'avanzaron (' + avz.length + ')'), kpi(vendido ? pesos(vendido) : gan.length, vendido ? 'vendido (' + gan.length + ' ganados)' : 'ganados')));
@@ -57,7 +57,7 @@ function vRendimiento(app) {
   else app.append(h('div', { class: 'card rend' }, filas.map(([r, o]) => h('div', { class: 'rend-fila' },
     h('div', { class: 'row' }, h('b', { class: 'sp' }, r), h('span', { class: 'chip' }, pct(o.r, o.c) + ' resp.')),
     h('div', { class: 'tira' }, h('i', { class: o.r / o.c < 0.05 ? 'mal' : o.r / o.c < 0.12 ? 'ojo' : '', style: 'width:' + Math.round(o.r / o.c / maxR * 100) + '%' })),
-    h('small', {}, [o.c + ' contactados', o.r + ' respondieron', o.a + ' avanzaron', o.g ? o.g + ' ganados' : null, o.v ? pesos(o.v) + ' vendido' : null].filter(Boolean).join(' · '))))));
+    h('small', {}, [o.c + ' contactados', o.r + ' respondieron', o.a + ' avanzaron', o.g ? o.g + (o.g === 1 ? ' ganado' : ' ganados') : null, o.v ? pesos(o.v) + ' vendido' : null].filter(Boolean).join(' · '))))));
 
   // ---- por canal del primer mensaje
   const pc = {};
