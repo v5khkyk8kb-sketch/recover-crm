@@ -659,7 +659,7 @@ async function cargarAds(zona) {
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
-  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
+  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['rendimiento', 'chart', 'Rendimiento'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]]];
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama' };

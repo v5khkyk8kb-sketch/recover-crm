@@ -194,3 +194,6 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 #aviso-nuevos .sp{font-size:14px;line-height:1.3;overflow-wrap:anywhere}#aviso-nuevos button{min-height:40px;padding:6px 14px;white-space:nowrap}#aviso-nuevos .cerrar{padding:6px 12px;font-size:18px}
 :root[data-theme=light] #aviso-nuevos{background:rgba(255,255,255,.96)}
 @keyframes avisoBaja{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+/* Rendimiento */
+.rend .rend-fila{padding:10px 0;border-top:1px solid var(--border)}.rend .rend-fila:first-child{border-top:0;padding-top:0}
+.rend .rend-fila .tira{margin:6px 0 4px}.rend .rend-fila small{display:block;overflow-wrap:anywhere}
