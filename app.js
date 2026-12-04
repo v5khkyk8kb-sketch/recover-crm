@@ -109,7 +109,8 @@ const sinNulos = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !
 /* Estado de Claudio: la base manda; lo que ya tenías guardado solo en este navegador se sube una vez. */
 function claudioDesdeBase(filas, config, local) {
   const nombreBase = (config.find(c => c.clave === 'claudio_nombre') || {}).valor;
-  const c = { nombre: nombreBase || (local && local.nombre) || 'Claudio', res: {}, prio: {}, enBase: filas !== null };
+  const c = { nombre: nombreBase || 'Gabopro max',   // nombre fijo del asistente (se define en la base, no desde la app)
+    res: {}, prio: {}, enBase: filas !== null };
   (filas || []).forEach(r => {
     if (r.estado) c.res[r.clave] = { est: r.estado, hasta: r.hasta, fecha: r.actualizado };
     if (r.prio !== null && r.prio !== undefined) c.prio[r.clave] = r.prio;
@@ -595,7 +596,7 @@ function vMas(app) {
   const tc = h('input', { type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
   app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'),
     h('label', {}, 'Tipo de cambio USD → pesos (para costo y ganancia de saunas)'), tc));
-  if (typeof cambiarNombreClaudio === 'function') app.append(h('h2', {}, 'Asistente'), h('div', { class: 'card' }, h('p', {}, 'El asistente se llama ' + CL().nombre + '. Lo ven todos los usuarios del CRM, por eso para cambiarlo se pide confirmación dos veces.'), h('button', { class: 'sec', type: 'button', onclick: cambiarNombreClaudio }, 'Cambiar nombre del asistente')));
+  app.append(h('h2', {}, 'Asistente'), h('div', { class: 'card' }, h('p', {}, h('b', {}, CL().nombre), ' es el asistente fijo del CRM: audita todo lo que entra por WhatsApp, Instagram, Facebook, Mail y Mercado Libre, te avisa por Telegram qué es cada cosa (venta, pregunta, quiere comprar, reclamo o mensaje), qué hacer, y te deja una respuesta sugerida. No manda nada solo.')));
   if (window.Notification) {
     const est = h('small', {}, 'Estado: ' + ({ granted: 'activados', denied: 'bloqueados en el navegador', default: 'sin activar' }[Notification.permission] || ''));
     app.append(h('h2', {}, 'Avisos'), h('div', { class: 'card' }, h('p', {}, 'Un aviso del sistema cuando llega un mensaje nuevo y no tenés la app a la vista. Funciona con la app abierta y también cerrada, en los dispositivos donde los actives.'),

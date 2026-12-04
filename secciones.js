@@ -196,16 +196,6 @@ function esfera(lista, nombre) {
   return caja;
 }
 
-function cambiarNombreClaudio() {   // el nombre lo ven todos los usuarios: se pide confirmar dos veces
-  const c = CL();
-  if (!confirm('El nombre del asistente lo ven TODOS los usuarios del CRM (hoy: "' + c.nombre + '").\n\n¿Querés cambiarlo?')) return;
-  const nuevo = (prompt('Nombre nuevo para el asistente:', c.nombre) || '').trim().slice(0, 30);
-  if (!nuevo || nuevo === c.nombre) return;
-  if (!confirm('Confirmás cambiar "' + c.nombre + '" por "' + nuevo + '"?')) return;
-  c.nombre = nuevo; guardar();
-  if (db) db.from('config').upsert({ clave: 'claudio_nombre', valor: nuevo }).then(({ error }) => error && toast('No se guardó el nombre: ' + error.message));
-  toast('Nombre cambiado a ' + nuevo); ruta();
-}
 function vClaudio(app) {
   const c = CL(), av = avisos(), n = p => av.filter(a => a.p === p).length;
   app.append(h('div', { class: 'card row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, h('b', { style: 'font-size:18px' }, c.nombre), h('small', {}, 'Mira todos tus canales, ordena lo urgente y te deja el borrador. Vos aprobás.'))));
