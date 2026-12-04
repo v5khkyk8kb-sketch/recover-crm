@@ -499,15 +499,16 @@ function vCotizar(app, arg) {
       h('pre', {}, txt),
       h('div', { class: 'row' },
         h('button', { class: 'sec', onclick: async () => { try { await navigator.clipboard.writeText(txt); toast('Copiado'); } catch (_) { toast('No pude copiar'); } } }, 'Copiar texto'),
-        wa && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn sec', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) }, 'WhatsApp'),
-        h('button', { class: 'sec', onclick: () => imprimir(e, { ...C, fecha: hoy() }) }, 'PDF')),
+        wa && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn sec', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) }, 'Texto por mi WhatsApp'),
+        h('button', { class: 'sec', onclick: () => imprimir(e, { ...C, fecha: hoy() }) }, 'Imprimir'),
+        db && !e.no_contactar && h('button', { class: 'sec', onclick: ev => copiarLinkCotizacion(e, C, r, ev.currentTarget) }, 'Copiar link del PDF')),
+      db && typeof hayWA === 'function' && hayWA(e) && !e.no_contactar && !e.sin_whatsapp && h('div', { class: 'row' },
+        h('button', { class: 'ok', onclick: ev => mandarCotizacionWA(e, C, r, ev.currentTarget) }, ico('message', 18), ' Mandar PDF por WhatsApp')),
       h('div', { class: 'row' },
         h('button', { onclick: ev => {
           if (!r.lineas.length) return toast('Agregá al menos un producto');
           if (ev.currentTarget.disabled) return; ev.currentTarget.disabled = true;
-          S.cotizaciones.push({ ...JSON.parse(JSON.stringify(C)), id: 'c' + Date.now(), empresa_id: e.id, fecha: hoy(), desc: r.desc, total: r.total }); guardar();
-          cambiar(e.id, { valor_estimado: r.total }); nota(e.id, 'nota', 'interno', 'Cotización: ' + resumenItems(C.items) + ' — ' + pesos(r.total));
-          if (ETAPAS.indexOf(e.etapa) < ETAPAS.indexOf('Cotización')) moverEtapa(POR_ID.get(e.id), 'Cotización');
+          registrarCotizacion(e, C, r);
           toast('Cotización guardada'); location.hash = '#/empresa/' + e.id; } }, 'Guardar cotización'),
         h('button', { class: 'ok', onclick: () => registrarVenta(e, C, r) }, 'Registrar venta')));
   }
