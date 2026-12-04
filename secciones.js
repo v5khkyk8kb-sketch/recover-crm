@@ -149,11 +149,37 @@ function abrirCanal(e, canal, texto) {
   if (canal === 'facebook') { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en la bandeja de Facebook'); return window.open('https://business.facebook.com/latest/inbox/all', '_blank', 'noopener'); }
   toast('Esta empresa no tiene ' + (CANALES[canal] || [canal])[0] + ' cargado');
 }
+/* después de mandar un toque de la cola de contactados: si era el catálogo, el lead pasa a "Catálogo enviado" (ahí sigue la secuencia de seguimientos) */
+function trasEnviar(e, key) {
+  if (!e || !/^cont:\d+:t2:/.test(key || '')) return;
+  if (['Lead', 'Contactado', 'Respondió'].includes(e.etapa)) { cambiar(e.id, { etapa: 'Catálogo enviado' }); nota(e.id, 'nota', 'interno', 'Etapa: Catálogo enviado (toque 2 de la cola de contactados)'); }
+}
+const PDF_CATALOGO = 'https://v5khkyk8kb-sketch.github.io/recover-crm/catalogo-recover.pdf';
+/* contactados que no respondieron: toque 1 (¿pudiste verlo?) a los 4 días del primer mensaje, toque 2 (catálogo) 4 días después.
+   Solo los que tienen mensajes en el CRM (los de la planilla de mails ya recibieron el catálogo en el mail 1). */
+function colaContactados() {
+  const segs = infoSeguimientos(), c = CL(), t = hoy(), out = [];
+  for (const e of EMP) {
+    if (e.etapa !== 'Contactado' || !atendible(e)) continue;
+    const s = segs.get(e.id); if (!s || s.n > 2) continue;
+    const d = dias(s.ult); if (d < 4) continue;
+    const key = 'cont:' + e.id + ':t' + s.n + ':' + s.ult.slice(0, 10), r = c.res[key];
+    if (r && (r.est === 'hecho' || (r.est === 'pospuesto' && r.hasta > t))) continue;
+    out.push({ e, key, toque: s.n, dias: d, canal: s.canal });
+  }
+  return out.sort((a, b) => b.dias - a.dias);
+}
+function borradorContacto(x) {
+  const n = typeof nomCorto === 'function' ? nomCorto(x.e) : '', hola = 'Hola' + (n && n !== 'ustedes' ? ' ' + n : '') + '!';
+  return x.toque === 1
+    ? hola + ' ¿Pudieron ver mi mensaje? Les cuento rápido: tenemos piscinas de agua fría y saunas portátiles para recuperación, sin obra. ¿Les paso el catálogo con modelos y precios?'
+    : hola + ' Les dejo el catálogo de Recover con modelos y precios por si les sirve: ' + PDF_CATALOGO + '\nCualquier duda me escriben 🙌';
+}
 function registrarEnvio(e, canal, texto, key) {
   if (bloqueada(e)) return toast('Está en No contactar');
   nota(e.id, canal, 'out', 'Mandado: ' + textoSinRaya(texto).replace(/\n+/g, ' ').slice(0, 160));
   cambiar(e.id, { ultimo_contacto: ahora() });
-  if (key) resolver(key, 'hecho');
+  if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
   toast('Registrado en el historial');
 }
 
@@ -301,7 +327,7 @@ async function enviarML(e, ta, key, boton) {
       VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
       S.mensajes.push(loc);
     }
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) {
     boton.disabled = false;
@@ -377,7 +403,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
       S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null });
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
 }
@@ -396,7 +422,7 @@ async function enviarMeta(e, canal, ta, key, boton) {
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
       S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) resolver(key, 'hecho');
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
 }
@@ -784,6 +810,20 @@ function vProspeccion(app) {
     app.append(h('div', { class: 'card' },
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · '))), e.prioridad ? h('span', { class: 'chip' }, 'Prio ' + e.prioridad) : null, h('span', { class: 'chip' + (c === 'whatsapp' ? ' nc' : '') }, (CANALES[c] || [c])[0])),
       h('div', { class: 'row' }, TXT_RUBRO[e.rubro] && c !== 'whatsapp' ? h('button', { class: 'enviar', type: 'button', onclick: () => escribirRubro(e, c) }, c === 'mail' ? 'Abrir mail con el texto' : 'Copiar texto y abrir Instagram') : null, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
+  });
+  // seguimiento de contactados sin respuesta (toque 1 y 2), 20 por día
+  const colaC = colaContactados();
+  app.append(h('h3', {}, 'Seguimiento de contactados (' + colaC.length + ')'),
+    h('small', {}, 'Le escribiste y no respondió: toque 1 a los 4 días ("¿pudieron verlo?") y toque 2 a los 4 días siguientes, con el catálogo. Al mandar el toque 2 pasa solo a Catálogo enviado. Si responde, el catálogo le llega solo.'));
+  if (!colaC.length) app.append(vacio('No hay contactados esperando seguimiento hoy.'));
+  colaC.slice(0, 20).forEach(x => {
+    const ta = h('textarea', { rows: 3 }, borradorContacto(x)), ia = botonIA(x.e, ta);
+    app.append(h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/hilo/' + x.e.id }, h('b', {}, x.e.nombre), h('small', {}, [x.e.rubro, lugar(x.e)].filter(Boolean).join(' · '))),
+        h('span', { class: 'chip' }, x.toque === 1 ? 'Toque 1 · ¿lo vieron?' : 'Toque 2 · catálogo'), h('small', {}, 'hace ' + x.dias + ' d')),
+      bloqueEnvio(x.e, ta, x.canal, x.key, ia),
+      h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(x.key, 'pospuesto', { hasta: sumar(hoy(), 3) }); toast('Vuelve en 3 días'); ruta(); } }, 'En 3 días'),
+        h('button', { class: 'sec', onclick: () => { resolver(x.key, 'hecho'); ruta(); } }, 'Saltear'))));
   });
   const zonaImp = h('div'); app.append(h('h3', {}, 'Importar leads nuevos'), zonaImp); if (typeof tarjetaImportar === 'function') tarjetaImportar(zonaImp);
   // respuesta por rubro

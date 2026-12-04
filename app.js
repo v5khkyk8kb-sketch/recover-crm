@@ -67,6 +67,12 @@ const dias = f => Math.round((new Date(hoy() + 'T12:00:00') - new Date(f.slice(0
 // Dos modos: local (seed.json + localStorage) o Supabase (config.js con url y key). En Supabase, localStorage guarda solo filtros.
 let db = null;
 const CFG = window.RECOVER_CFG || {};
+/* los filtros de Contactos solo se guardan en este navegador (antes cada tecla subía todo a la base y trababa el celular) */
+let filtrosT = null;
+function guardarFiltros() {
+  clearTimeout(filtrosT);
+  filtrosT = setTimeout(() => { try { const prev = JSON.parse(localStorage.getItem(KEY) || '{}'); localStorage.setItem(KEY, JSON.stringify(db ? { ...prev, filtros: S.filtros, segmentos: S.segmentos, claudio: S.claudio } : S)); } catch (_) {} }, 400);
+}
 function guardar() {
   try { localStorage.setItem(KEY, JSON.stringify(db ? { filtros: S.filtros, segmentos: S.segmentos, claudio: S.claudio } : S)); } catch (e) { toast('No pude guardar en este navegador'); }
   if (db) sincronizar();
@@ -308,7 +314,7 @@ function vContactos(app) {
   const sel = (k, label, vals) => h('select', { onchange: ev => { F[k] = ev.target.value; pag = 1; lista(); } },
     h('option', { value: '' }, label), vals.map(v => h('option', { value: v, selected: F[k] === v }, v)));
   const out = h('div'), cont = h('p', { class: 'vacio' });
-  const q = h('input', { type: 'search', placeholder: 'Buscar nombre, teléfono, @instagram o mail', value: F.q, oninput: ev => { F.q = ev.target.value; pag = 1; lista(); } });
+  const q = h('input', { type: 'search', placeholder: 'Buscar nombre, teléfono, @instagram o mail', value: F.q, oninput: ev => { F.q = ev.target.value; pag = 1; clearTimeout(lista.t); lista.t = setTimeout(lista, 180); } });   // espera a que pares de tipear
   const marcas = h('select', { onchange: ev => { F.marca = ev.target.value; pag = 1; lista(); } },
     [['', 'Todas las marcas'], ['no_contactar', 'No contactar'], ['cliente', 'Clientes'], ['sin_ig_mail', 'Solo con teléfono'], ['sin_canal', 'Sin ningún canal'], ['revisar', 'A revisar (migración)']]
       .map(([v, l]) => h('option', { value: v, selected: F.marca === v }, l)));
@@ -342,7 +348,7 @@ function vContactos(app) {
   }
   function lista() {
     const r = filtrar().sort((a, b) => (a.prioridad || 'Z').localeCompare(b.prioridad || 'Z') || a.nombre.localeCompare(b.nombre));
-    guardar(); out.replaceChildren(...r.slice(0, pag * LIM).map(tarjeta));
+    guardarFiltros(); out.replaceChildren(...r.slice(0, pag * LIM).map(tarjeta));
     cont.textContent = r.length + ' contactos';
     if (r.length > pag * LIM) out.append(h('button', { class: 'sec', onclick: () => { pag++; lista(); } }, 'Ver más'));
     lista.actual = r;
