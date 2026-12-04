@@ -161,13 +161,14 @@ function colaContactados() {
   const segs = infoSeguimientos(), c = CL(), t = hoy(), out = [];
   for (const e of EMP) {
     if (e.etapa !== 'Contactado' || !atendible(e)) continue;
+    if (/no entregad|no acepta mensajes|no recibe mensajes|bloque[oó]/i.test((e.nombre || '') + ' ' + (e.notas || ''))) continue;   // el mensaje no le llega: no tiene sentido insistir por ahí
     const s = segs.get(e.id); if (!s || s.n > 2) continue;
     const d = dias(s.ult); if (d < 4) continue;
     const key = 'cont:' + e.id + ':t' + s.n + ':' + s.ult.slice(0, 10), r = c.res[key];
     if (r && (r.est === 'hecho' || (r.est === 'pospuesto' && r.hasta > t))) continue;
     out.push({ e, key, toque: s.n, dias: d, canal: s.canal });
   }
-  return out.sort((a, b) => b.dias - a.dias);
+  return out.sort((a, b) => a.dias - b.dias);   // primero los contactados más recientes: todavía se acuerdan del primer mensaje
 }
 function borradorContacto(x) {
   const n = typeof nomCorto === 'function' ? nomCorto(x.e) : '', hola = 'Hola' + (n && n !== 'ustedes' ? ' ' + n : '') + '!';
