@@ -63,15 +63,48 @@ function avisos() {
     out.push({ key: 'tarea:' + x.id, emp: x.empresa_id, tarea: x, p: 2, tipo: 'Tarea vencida', canal: x.canal, fecha: x.vence, texto: x.titulo, razon: `Vencida hace ${dias(x.vence)} días: ${x.titulo}` });
   }
   const conMsgIn = new Set(out.filter(a => a.tipo !== 'Tarea vencida').map(a => a.emp));
+  // Seguimiento en secuencia: cuenta los mensajes que le mandamos desde su última respuesta (el 1º es el catálogo u oferta).
+  // 1 enviado → toque 1 a los 3 días · 2 → toque 2 a los 7 · 3 → último toque a los 14 · 4 o más → proponer cerrar a los 7.
+  const segs = infoSeguimientos();
   for (const e of EMP) {
-    if (!['Catálogo enviado', 'Oferta enviada'].includes(e.etapa) || !atendible(e) || !e.ultimo_contacto || conMsgIn.has(e.id)) continue;
-    const d = dias(e.ultimo_contacto); if (d < 3) continue;
-    out.push({ key: 'seg:' + e.id + ':' + e.etapa + ':' + e.ultimo_contacto.slice(0, 10), emp: e.id, p: 2, tipo: 'Seguimiento', canal: null, fecha: e.ultimo_contacto, texto: e.etapa, razon: `${e.etapa} hace ${d} días y no contestó: toca seguimiento.` });
+    if (!SEG_ETAPAS.includes(e.etapa) || !atendible(e) || conMsgIn.has(e.id)) continue;
+    const s = segs.get(e.id);
+    if (!s) {   // sin mensajes registrados: se usa la fecha de último contacto, como antes
+      if (!e.ultimo_contacto || dias(e.ultimo_contacto) < 3) continue;
+      out.push({ key: 'seg:' + e.id + ':t1:' + e.ultimo_contacto.slice(0, 10), emp: e.id, p: 2, tipo: 'Seguimiento', toque: 1, canal: null, fecha: e.ultimo_contacto, texto: e.etapa, razon: `${e.etapa} hace ${dias(e.ultimo_contacto)} días y no contestó: toque 1 de 3.` });
+      continue;
+    }
+    const d = dias(s.ult), toque = Math.min(s.n, 4), espera = [0, 3, 7, 14, 7][toque];
+    if (d < espera) continue;
+    // lo que ya marcaste "Resuelto" o "Mañana" con el aviso viejo (antes de la secuencia) se respeta
+    const viejo = Object.entries(c.res).some(([k, r]) => k.startsWith('seg:' + e.id + ':' + e.etapa + ':') && (r.est === 'hecho' || (r.est === 'pospuesto' && r.hasta > t)) && String(r.fecha || '') >= s.ult.slice(0, 10));
+    if (viejo) continue;
+    const base = { emp: e.id, canal: s.canal, fecha: s.ult, texto: e.etapa, toque };
+    if (toque >= 4) out.push({ ...base, key: 'seg:' + e.id + ':cierre:' + s.ult.slice(0, 10), p: 3, tipo: 'Cerrar', razon: `${s.n - 1} seguimientos sin respuesta (el último hace ${d} días). Pasalo a Perdido o pausalo 60 días para no insistir de más.` });
+    else out.push({ ...base, key: 'seg:' + e.id + ':t' + toque + ':' + s.ult.slice(0, 10), p: 2, tipo: 'Seguimiento',
+      razon: toque === 3 ? `Último toque: ${s.n - 1} seguimientos sin respuesta (el último hace ${d} días). Mensaje corto de cierre.` : `${e.etapa}: toque ${toque} de 3. Hace ${d} días que no contesta${toque === 2 ? ' al primer seguimiento' : ''}.` });
   }
   for (const v of S.ventas || []) if (v.estado === 'Falta pago') out.push({ key: 'pago:' + v.id, emp: v.empresa_id, p: 1, tipo: 'Pago', canal: null, fecha: v.fecha, texto: 'Falta pago ' + v.cliente, razon: `Venta de ${v.cliente} esperando el pago (${pesos(v.total)}).` });
   return out.filter(a => {
     const r = c.res[a.key]; if (r && (r.est === 'hecho' || (r.est === 'pospuesto' && r.hasta > t))) return false; return true;
   }).map(a => ({ ...a, p: c.prio[a.key] ?? a.p, corregida: c.prio[a.key] != null })).sort((a, b) => a.p - b.p || (b.fecha || '').localeCompare(a.fecha || ''));
+}
+const SEG_ETAPAS = ['Catálogo enviado', 'Oferta enviada', 'Cotización'];
+let SEG_CACHE = null;
+function infoSeguimientos() {   // empresa → { n: mensajes nuestros desde su última respuesta, ult: fecha del último, canal: por dónde fue }
+  const ms = todosMsgs(), firma = ms.length + ':' + (S.mensajes || []).length;
+  if (SEG_CACHE && SEG_CACHE.firma === firma) return SEG_CACHE.mapa;
+  const porEmp = new Map();
+  for (const m of ms) { if (m.empresa_id == null || !m.fecha || m.canal === 'nota') continue; let l = porEmp.get(m.empresa_id); if (!l) porEmp.set(m.empresa_id, l = []); l.push(m); }
+  const mapa = new Map();
+  for (const [id, l] of porEmp) {
+    l.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    let n = 0, ult = null, canal = null;
+    for (const m of l) { const d = dirEf(m); if (d === 'in') { n = 0; ult = null; canal = null; } else if (d === 'out') { n++; ult = String(m.fecha); canal = m.canal; } }
+    if (n) mapa.set(id, { n, ult, canal });
+  }
+  SEG_CACHE = { firma, mapa };
+  return mapa;
 }
 function claudioGuardar(key) {
   guardar();
@@ -89,7 +122,13 @@ function borrador(a) {
   if (a.tipo === 'Pregunta' || a.tipo === 'Escribió') return 'Hola! Gracias por escribirnos 🙌 ';   // sin catálogo ni precios: la respuesta la completás vos (o con "Redactar con IA")
   if (a.tipo === 'Pendiente') return 'Buenas! Te mando ahora el catálogo y el manual del sauna 🙌';
   if (a.tipo === 'Pago') return 'Buenas! Te escribo por el pago de tu pedido. ¿Pudiste hacer la transferencia? Si ya la hiciste, mandame el comprobante 🙌';
-  if (a.tipo === 'Seguimiento') return e.etapa === 'Oferta enviada' ? 'Hola! ¿Pudiste ver la propuesta? Si querés, coordinamos una visita al Animal Club El Pinar para ver los saunas.' : 'Hola! ¿Pudieron ver el catálogo? Si quieren les armo un presupuesto sin compromiso 🙌';
+  if (a.tipo === 'Seguimiento' || a.tipo === 'Cerrar') {
+    const n = typeof nomCorto === 'function' ? nomCorto(e) : '', hola = 'Hola' + (n && n !== 'ustedes' ? ' ' + n : '') + '!';
+    const cosa = e.etapa === 'Catálogo enviado' ? 'el catálogo' : e.etapa === 'Cotización' ? 'el presupuesto' : 'la propuesta';
+    if (a.tipo === 'Cerrar' || a.toque >= 3) return hola + ' Último mensaje para no molestar 🙌 Si más adelante les interesa sumar frío o sauna para la recuperación, me escriben por acá. ¡Éxitos!';
+    if (a.toque === 2) return hola + ' Te escribo de nuevo por ' + cosa + ' de Recover. ¿Les quedó alguna duda? Si quieren, coordinamos una visita al Animal Club El Pinar para ver los equipos funcionando.';
+    return hola + ' ¿Pudieron ver ' + cosa + '? Cualquier duda me escriben y lo vemos 🙌';
+  }
   if (a.tipo === 'Tarea vencida') return 'Buenas! ¿Cómo va? Te escribo para retomar lo que hablamos 🙌';
   if (a.p === 3) return 'Gracias! Cualquier cosa me escribís 🙌';
   if (/cat[aá]logo|info|propuesta|pasame|mandame/i.test(a.texto || '')) return 'Buenas! Te paso el catálogo con los precios 🙌\n---\nCualquier duda me escribís';
@@ -411,11 +450,13 @@ function tarjetaAviso(a) {
   return h('div', { class: 'card aviso p' + a.p, id: idAviso(a) },
     h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${hace(a.fecha)}`)),
     e ? h('a', { class: 'item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)) : h('b', {}, a.texto), e && h('small', {}, [e.etapa, e.rubro, lugar(e)].filter(Boolean).join(' · ')),
-    h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
+    h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && a.tipo !== 'Cerrar' && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
     e && !blq && h('div', {}, h('small', {}, 'Borrador de ' + CL().nombre + ' (editalo):'), bloqueEnvio(e, ta, a.canal, a.key, ia)),
     blq && h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || ''))),
     h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(a.key, 'hecho'); if (a.tarea) { a.tarea.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
       h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 1) }); toast('Vuelve mañana'); ruta(); } }, 'Mañana'), prio,
+      a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 60) }); nota(e.id, 'nota', 'interno', 'Seguimiento pausado 60 días (sin respuesta).'); toast('Pausado 60 días'); ruta(); } }, 'Pausar 60 días'),
+      a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { moverEtapa(e, 'Perdido'); if (e.etapa === 'Perdido') { resolver(a.key, 'hecho'); ruta(); } } }, 'Pasar a Perdido'),
       e && h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama')));
 }
 
