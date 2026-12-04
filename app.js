@@ -725,6 +725,8 @@ async function tokenSesion() {            // token de la sesión actual; si venc
   return data.session.access_token;
 }
 (async function () {
+  // esperar a que se ejecuten TODOS los scripts (ui.js, secciones.js, …): si la sesión ya estaba en memoria, el arranque se adelantaba y fallaba con "esqueleto is not defined"
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
   if (CFG.url && CFG.key && !window.supabase) {   // la librería no cargó (sin internet o bloqueada): no caer en modo local con datos viejos
     $('#app').replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, h('div', {}, 'No pude cargar la librería de conexión. Revisá tu internet y recargá la página.'), h('button', { onclick: () => location.reload() }, 'Recargar')));
     return;
