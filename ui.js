@@ -78,7 +78,7 @@ function abrirPaleta() {
   const ir = it => { cerrar(); location.hash = it.href; };
   function pintar() {
     const q = entrada.value.trim().toLowerCase().replace(/^@/, ''), qd = q.replace(/\D/g, '');
-    const secs = (window.MENU || []).flatMap(([, l]) => l).map(([k, i, n]) => ({ t: n, s: 'Sección', i, href: '#/' + k })).filter(x => !q || x.t.toLowerCase().includes(q));
+    const secs = (typeof MENU !== 'undefined' ? MENU : []).flatMap(([, l]) => l).map(([k, i, n]) => ({ t: n, s: 'Sección', i, href: '#/' + k })).filter(x => !q || x.t.toLowerCase().includes(q));
     const emps = q.length < 2 ? [] : EMP.filter(e => (e.nombre + ' ' + (e.instagram || '') + ' ' + (e.email || '')).toLowerCase().includes(q) || (qd.length >= 4 && (e.telefono || '').includes(qd))).slice(0, 8).map(e => ({ t: e.nombre, s: [e.etapa, e.rubro, lugar(e)].filter(Boolean).join(' · '), i: 'users', href: '#/empresa/' + e.id }));
     items = emps.concat(secs.slice(0, 7)); sel = Math.min(sel, Math.max(0, items.length - 1));
     lista.replaceChildren(...(items.length ? items.map((it, i) => h('a', { href: it.href, role: 'option', 'aria-selected': String(i === sel), class: 'pal-it' + (i === sel ? ' on' : ''), onclick: ev => { ev.preventDefault(); ir(it); } }, ico(it.i, 18), h('span', { class: 'sp' }, h('b', {}, it.t), h('small', {}, it.s)))) : [h('p', { class: 'vacio' }, 'Sin resultados')]));

@@ -10,7 +10,7 @@ const EN_VIVO = {}; // ningún canal está conectado en vivo todavía
 const CL = () => (S.claudio = S.claudio || { nombre: 'Claudio', res: {}, prio: {} });
 const todosMsgs = () => (seed.mensajes || []).concat(S.mensajes || []);
 const ENTRANTE = /respondi|pidi[óo]|dijo|contest|^["“']|me pas|lo pas[óo] a|escribi[óo]/i;
-const dirEf = m => m.direccion === 'in' ? 'in' : m.direccion === 'interno' ? 'int' : ENTRANTE.test(m.resumen || '') ? 'in' : 'out';
+const dirEf = m => m.direccion === 'in' ? 'in' : m.direccion === 'interno' ? 'int' : !m.externo_id && ENTRANTE.test(m.resumen || '') ? 'in' : 'out';   // lo enviado por el CRM/sync (con externo_id) es texto real nuestro: no se infiere
 // "pidió catálogo -> catálogo enviado": ya se le respondió, no cuenta como pendiente (salvo que diga PENDIENTE)
 const atendido = m => /->.*(enviad|ofrec[ií]|pregunt[eé]|ped[ií]|dije|recontactar)/i.test(m.resumen || '') && !/PENDIENTE/.test(m.resumen || '');
 const infer = m => m.direccion === 'out' && dirEf(m) === 'in';
@@ -321,8 +321,11 @@ async function enviarML(e, ta, key, boton) {
     if (obj.externo_id[0] === 'q') {   // pregunta: se guarda con el mismo id que usa la sincronización (a:ID), así no se duplica
       const ins = await db.from('mensajes').insert(fila).select('id').single();
       if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
-      if (!ins.data || !S.mensajes.some(m => String(m.id) === String(ins.data.id)))
-        S.mensajes.push({ id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id });
+      if (!ins.data || !S.mensajes.some(m => String(m.id) === String(ins.data.id))) {
+        const loc = { id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id };
+        if (!ins.data) VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba en la base (o no se pudo anotar): no subir otra copia
+        S.mensajes.push(loc);
+      }
     } else {   // chat de una compra: la sincronización (cada 30 min) trae el mensaje real con su id; acá solo se marca resuelto para no duplicarlo en la base
       const loc = { id: 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: null };
       VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
@@ -403,7 +406,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     }
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
-      S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null });
+      agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
@@ -422,7 +425,7 @@ async function enviarMeta(e, canal, ta, key, boton) {
     if (!j.ok) throw new Error(j.error || nom + ' no aceptó el mensaje');
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
-      S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null });
+      agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
@@ -483,7 +486,7 @@ function tarjetaAviso(a) {
     h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(a.key, 'hecho'); if (a.tarea) { a.tarea.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
       h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 1) }); toast('Vuelve mañana'); ruta(); } }, 'Mañana'), prio,
       a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 60) }); nota(e.id, 'nota', 'interno', 'Seguimiento pausado 60 días (sin respuesta).'); toast('Pausado 60 días'); ruta(); } }, 'Pausar 60 días'),
-      a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { moverEtapa(e, 'Perdido'); if (e.etapa === 'Perdido') { resolver(a.key, 'hecho'); ruta(); } } }, 'Pasar a Perdido'),
+      a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { moverEtapa(e, 'Perdido'); if ((POR_ID.get(e.id) || e).etapa === 'Perdido') { resolver(a.key, 'hecho'); ruta(); } } }, 'Pasar a Perdido'),
       e && h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama')));
 }
 

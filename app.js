@@ -84,6 +84,11 @@ const COLS = {
   cotizaciones: ['empresa_id', 'fecha', 'items', 'descuento', 'total', 'entrega', 'pago', 'nota'],
   ventas: ['empresa_id', 'fecha', 'cliente', 'telefono', 'direccion', 'ciudad', 'items', 'total', 'pago', 'entrega', 'costo', 'ganancia', 'comprobante', 'estado'] };
 const VISTO = { tareas: new Map(), mensajes: new Map(), cotizaciones: new Map(), ventas: new Map() };
+// mensaje que mandó una Edge Function: si el servidor no lo anotó porque YA estaba (eco del webhook / sync), no se sube otra copia
+function agregarEnviado(m, aviso) {
+  if (/duplicate|23505|unique/i.test(aviso || '')) VISTO.mensajes.set(String(m.id), JSON.stringify(aFila('mensajes', m)));
+  S.mensajes.push(m);
+}
 const aFila = (t, o) => { const r = {}; for (const c of COLS[t]) { let v = c === 'descuento' ? o.desc : o[c]; r[c] = v === '' ? null : v ?? null; } if (t === 'tareas') { r.auto = !!o.auto; if (o.hecha) r.hecha_en = o.hecha_en = o.hecha_en || new Date().toISOString(); } return r; };
 let sincronizando = Promise.resolve();
 function sincronizar() {
@@ -209,7 +214,8 @@ function cambiar(id, cambios, detalle) {
     const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => error && toast('No se guardó en la base: ' + error.message));
     const fila = { ...cambios, actualizado: new Date().toISOString() };
     if (cambios.campos) {   // 'campos' lo escribe también el webhook (IDs de Meta): se mezcla con lo que hay en la base para no borrarlo
-      db.from('empresas').select('campos').eq('id', id).single().then(({ data }) => {
+      db.from('empresas').select('campos').eq('id', id).single().then(({ data, error }) => {
+        if (error) return toast('No se guardó (no pude leer los datos actuales): ' + error.message + '. Probá de nuevo.');
         const mezcla = { ...((data && data.campos) || {}), ...cambios.campos };
         const local = seed.empresas.find(x => x.id === id); if (local) { local.campos = mezcla; armar(); }
         guardarFila({ ...fila, campos: mezcla });

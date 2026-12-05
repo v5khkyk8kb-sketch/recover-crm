@@ -82,11 +82,13 @@ function registrarCotizacion(e, C, r) {
   if (ETAPAS.indexOf(e.etapa) < ETAPAS.indexOf('Cotización')) moverEtapa(POR_ID.get(e.id), 'Cotización');
 }
 
+let ENVIANDO_COT = false;
 async function mandarCotizacionWA(e, C, r, boton) {
   if (!r.lineas.length) return toast('Agregá al menos un producto');
+  if (ENVIANDO_COT) return toast('Ya se está mandando el presupuesto…');
   const pie = `Hola! Te paso el presupuesto de Recover para ${e.nombre}. Total: ${pesos(r.total)}${r.desc ? ' (con ' + r.desc + '% de descuento)' : ''}. ¿Te lo confirmo así?`;
   if (!confirm('¿Mandar el presupuesto en PDF por WhatsApp a ' + e.nombre + '?\n\n' + pie)) return;
-  boton.disabled = true; const antes = boton.textContent; boton.textContent = 'Armando PDF…';
+  ENVIANDO_COT = true; boton.disabled = true; const antes = boton.textContent; boton.textContent = 'Armando PDF…';
   try {
     const doc = await subirPdfCotizacion(e, { ...C, fecha: hoy() });
     boton.textContent = 'Enviando…';
@@ -105,12 +107,12 @@ async function mandarCotizacionWA(e, C, r, boton) {
     }
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
-      S.mensajes.push({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || pie.slice(0, 300), externo_id: f.externo_id || null });
+      agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || pie.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
     cambiar(e.id, { ultimo_contacto: ahora() });
     registrarCotizacion(e, C, r);
     toast('Presupuesto enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); location.hash = '#/empresa/' + e.id;
   } catch (err) { alert('No se envió el presupuesto:\n' + err.message); }
-  finally { boton.disabled = false; boton.textContent = antes; }
+  finally { ENVIANDO_COT = false; boton.disabled = false; boton.textContent = antes; }
 }
 
 // para Instagram / Facebook / mail: sube el PDF y copia el link
