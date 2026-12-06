@@ -207,3 +207,4 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .graf-ventas .barra small{font-size:11px;color:var(--text-2);white-space:nowrap}
 .graf-ventas .barra .monto{font-variant-numeric:tabular-nums}
 @media (max-width:480px){.graf-ventas .barras{gap:3px}.graf-ventas .barra .monto{display:none}}
+.graf-ventas .barra .relleno[style*="height:0%"]{border:0}
