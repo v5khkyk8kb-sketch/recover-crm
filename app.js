@@ -459,7 +459,7 @@ function lineaTiempo(e) {
     const etapa = interno && /^Etapa: /.test(txt);
     ev.push({ f: m.fecha || '', tipo: interno ? 'nota' : 'msg', clase: etapa ? 'etapa' : interno ? 'nota' : m.direccion === 'in' ? 'in' : 'out', ico: etapa ? 'kanban' : ICO[m.canal] || 'message',
       tit: etapa ? 'Pasó a ' + txt.slice(7) : interno ? (m.canal && m.canal !== 'nota' ? 'Nota · ' + (CANAL[m.canal] || m.canal) : 'Nota') : (CANAL[m.canal] || m.canal) + (m.direccion === 'in' ? ' · recibido' : ' · enviado'),
-      cuerpo: etapa ? '' : txt });
+      cuerpo: etapa ? '' : interno ? txt : txt.replace(/^Mensaje:\s*/, '') });
   });
   cots.forEach(c => ev.push({ f: c.fecha || '', tipo: 'plata', clase: 'cot', ico: 'receipt', tit: 'Cotización · ' + pesos(c.total) + (c.desc ? ' (' + c.desc + '% off)' : ''), cuerpo: resumenItems(c.items),
     extra: h('div', { class: 'row' }, h('button', { class: 'sec', onclick: () => imprimir(e, c) }, 'PDF'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id + '?c=' + c.id }, 'Usar')) }));
