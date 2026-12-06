@@ -197,3 +197,5 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 /* Rendimiento */
 .rend .rend-fila{padding:10px 0;border-top:1px solid var(--border)}.rend .rend-fila:first-child{border-top:0;padding-top:0}
 .rend .rend-fila .tira{margin:6px 0 4px}.rend .rend-fila small{display:block;overflow-wrap:anywhere}
+/* clientes de MXC (misma cuenta de Mercado Libre) */
+.chip.mxc { background: #7c3aed22; color: #a78bfa; border-color: #7c3aed66; margin-left: 6px; font-size: 11px; }

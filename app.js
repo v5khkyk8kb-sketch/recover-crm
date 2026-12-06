@@ -203,9 +203,12 @@ function cargarLocal() {
   S.cotizaciones = S.cotizaciones || []; S.ventas = S.ventas || []; S.config = S.config || {};
 }
 let EMP = [], POR_ID = new Map();
+// la cuenta de Mercado Libre vende Recover y MXC: los compradores de MXC quedan marcados (campos.negocio = 'mxc', lo pone la sincronización)
+const esMXC = e => !!(e && e.campos && e.campos.negocio === 'mxc');
 function armar() {
-  EMP = seed.empresas.concat(S.nuevas).map(e => S.patch[e.id] ? { ...e, ...S.patch[e.id] } : e);
-  POR_ID = new Map(EMP.map(e => [e.id, e]));
+  const todas = seed.empresas.concat(S.nuevas).map(e => S.patch[e.id] ? { ...e, ...S.patch[e.id] } : e);
+  POR_ID = new Map(todas.map(e => [e.id, e]));   // todas: la Bandeja y los avisos abren también las de MXC
+  EMP = todas.filter(e => !esMXC(e));            // listas de Recover (Contactos, Pipeline, Prospección, Rendimiento…): sin los clientes de MXC
 }
 function cambiar(id, cambios, detalle) {
   const e = POR_ID.get(id); if (!e) return;
@@ -273,7 +276,7 @@ function ruta() {
 }
 const chips = e => [
   e.no_contactar && h('span', { class: 'chip nc' }, 'No contactar'), e.cliente && h('span', { class: 'chip cli' }, 'Cliente'),
-  e.segmento_gabriel && h('span', { class: 'chip gab' }, 'Gabriel'), e.prioridad && h('span', { class: 'chip' }, 'Prio ' + e.prioridad),
+  esMXC(e) && h('span', { class: 'chip mxc', title: 'Cliente de MXC (misma cuenta de Mercado Libre)' }, 'MXC'), e.segmento_gabriel && h('span', { class: 'chip gab' }, 'Gabriel'), e.prioridad && h('span', { class: 'chip' }, 'Prio ' + e.prioridad),
   h('span', { class: 'chip' }, e.etapa)];
 const lugar = e => [e.localidad, e.departamento].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ');
 function tarjeta(e) {
