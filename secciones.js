@@ -332,6 +332,7 @@ async function enviarML(e, ta, key, boton) {
       S.mensajes.push(loc);
     }
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    ta._despues && ta._despues();
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) {
     boton.disabled = false;
@@ -408,6 +409,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
       agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    ta._despues && ta._despues();
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
 }
@@ -427,8 +429,32 @@ async function enviarMeta(e, canal, ta, key, boton) {
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
       agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    ta._despues && ta._despues();
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
+}
+/* Mail: sale de la cuenta de Gmail de Recover por el Apps Script (mismo que Mercado Libre; exige tu sesión). Sin abrir tu programa de correo. */
+const hayMail = e => !!(e.email && !e.mail_invalido && db && CFG.mlUrl);
+async function mandarMail(e, asunto, texto) {
+  const para = String(e.email || '').split(/[?&\s,;]/)[0];
+  const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: await tokenSesion(), accion: 'mail', para, asunto, texto }) });
+  const j = await r.json().catch(() => ({ ok: false, error: 'El servidor de mail no respondió' }));
+  if (!j.ok) throw new Error(j.error || 'No se pudo mandar el mail');
+  const fila = { empresa_id: e.id, canal: 'mail', direccion: 'out', fecha: ahora(), resumen: ('Asunto: ' + (j.asunto || asunto) + ' · ' + texto).replace(/\s+/g, ' ').slice(0, 300), cuerpo: texto.slice(0, 4000), origen: 'crm-mail', externo_id: j.externo_id || null, historico: false };
+  const ins = await db.from('mensajes').insert(fila).select('id').single();
+  const loc = { id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mail', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id };
+  if (!ins.data) VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba (lo trajo la sincronización) o no se pudo anotar: no subir copia
+  S.mensajes.push(loc); cambiar(e.id, { ultimo_contacto: ahora() });
+}
+async function enviarMail(e, ta, key, boton) {
+  const texto = ta.value.trim(); if (!texto) return toast('Escribí el mail primero');
+  boton.disabled = true;
+  try {
+    await mandarMail(e, (ta._asunto && ta._asunto()) || 'Recover', texto);
+    if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    ta._despues && ta._despues();
+    toast('Mail enviado a ' + e.email); ruta();
+  } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + err.message); }
 }
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta.dataset.clave = e.id + '|' + String(key || 'hilo').split(':')[0];   // estable aunque llegue un mensaje nuevo (la clave del aviso cambia con la fecha)   // para conservar lo escrito si se actualiza la pantalla
@@ -437,17 +463,20 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const directoML = () => canal.value === 'mercadolibre' && !!db && !!CFG.mlUrl && !!mlObjetivo(e);
   const directoWA = () => canal.value === 'whatsapp' && !!db && !!CFG.waUrl && hayWA(e);
   const directoMeta = () => (canal.value === 'facebook' || canal.value === 'instagram') && !!db && !!CFG.metaUrl && hayMeta(e, canal.value);
+  const directoMail = () => canal.value === 'mail' && hayMail(e);
+  const asuntoI = h('input', { type: 'text', 'aria-label': 'Asunto del mail', placeholder: 'Asunto', value: ta._asuntoInicial || 'Recover' });
+  ta._asunto = () => asuntoI.value.trim() || 'Recover';
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : ' Enviar'); aviso.textContent = directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : directoMail() ? ' Enviar mail' : ' Enviar'); asuntoI.hidden = canal.value !== 'mail'; aviso.textContent = directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
   let espera = null;                    // envío directo en cuenta regresiva (se puede deshacer)
   const cancelarEspera = msg => { if (!espera) return; clearInterval(espera.t); espera = null; ta.disabled = false; canal.disabled = false; conf.replaceChildren(); pintar(); if (msg) toast(msg); };
-  const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : null;
+  const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : directoMail() ? () => enviarMail(e, ta, key, enviar) : null;
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
     const fn = directo();
     if (fn) {
       if (espera) { const go = espera.fn; cancelarEspera(); return go(); }          // segundo toque: mandar ya
       if (!ta.value.trim()) return toast('Escribí la respuesta primero');
-      const nombreCanal = directoML() ? 'Mercado Libre' : CANALES[canal.value][0];
+      const nombreCanal = directoML() ? 'Mercado Libre' : directoMail() ? 'mail (' + e.email + ')' : CANALES[canal.value][0];
       let s = 5; const cuenta = h('b', {}, String(s));
       espera = { fn, t: setInterval(() => {
         if (!document.body.contains(enviar)) return cancelarEspera('Envío cancelado: cambiaste de pantalla');
@@ -463,13 +492,13 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
     abrirCanal(e, canal.value, ta.value); if (!hay) return;
     conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status' }, h('div', {}, 'Se abrió ' + CANALES[canal.value][0] + ' con tu respuesta. ¿Ya la mandaste?'),
-      h('div', { class: 'row' }, h('button', { class: 'ok', type: 'button', onclick: () => { registrarEnvio(e, canal.value, ta.value, key); ruta(); } }, [ico('check', 18), ' Sí, ya la mandé']),
+      h('div', { class: 'row' }, h('button', { class: 'ok', type: 'button', onclick: () => { registrarEnvio(e, canal.value, ta.value, key); ta._despues && ta._despues(); ruta(); } }, [ico('check', 18), ' Sí, ya la mandé']),
         h('button', { class: 'sec', type: 'button', onclick: () => conf.replaceChildren() }, 'Todavía no'))));
   } }, [ico('next', 18), ' Enviar']);
   canal.addEventListener('change', pintar); pintar();
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); enviar.click(); } });
   const herr = [ia.boton, ...extras].filter(Boolean);
-  return h('div', { class: 'envio' }, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
+  return h('div', { class: 'envio' }, asuntoI, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
 const idAviso = a => 'av-' + a.key.replace(/[^a-z0-9]/gi, '_');
 function tarjetaAviso(a) {
@@ -781,8 +810,19 @@ const asuntoRubro = e => (TXT_RUBRO[e.rubro].asunto || (e.rubro === 'Hotel' ? 'S
 function escribirRubro(e, c) {
   if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
   const t = TXT_RUBRO[e.rubro]; if (!t) return;
-  if (c === 'mail') return window.open('mailto:' + String(e.email).split(/[?&\s]/)[0] + '?subject=' + encodeURIComponent(asuntoRubro(e)) + '&body=' + encodeURIComponent(t.mail(nomCorto(e))));
-  return abrirCanal(e, 'instagram', t.ig(nomCorto(e)));
+  if (c === 'mail') return abrirMailRubro(e);
+  return abrirCanal(e, 'instagram', t.ig(nomCorto(e)));   // Instagram no deja mandar el PRIMER mensaje desde afuera de su app: se copia y se abre el chat
+}
+/* Prospección por mail: se edita y se manda ahí mismo (sin abrir tu programa de correo). Al mandarlo pasa a Contactado. */
+function abrirMailRubro(e) {
+  const t = TXT_RUBRO[e.rubro], id = 'mailr-' + e.id, previo = document.getElementById(id);
+  if (previo) return previo.remove();
+  const ta = h('textarea', { rows: 8 }, t.mail(nomCorto(e)));
+  ta._asuntoInicial = asuntoRubro(e);
+  ta._despues = () => { if (ETAPAS.indexOf(POR_ID.get(e.id).etapa) < ETAPAS.indexOf('Contactado')) moverEtapa(POR_ID.get(e.id), 'Contactado'); };
+  const caja = h('div', { id, class: 'mail-rubro' }, h('small', {}, 'Para: ' + e.email), bloqueEnvio(e, ta, 'mail', null, botonIA(e, ta)));
+  const boton = document.querySelector('[data-mail-rubro="' + e.id + '"]');
+  (boton ? boton.closest('.card') : document.getElementById('app')).append(caja); ta.focus();
 }
 const respondio = e => ['Respondió', 'Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'].includes(e.etapa);
 const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0;
@@ -813,7 +853,7 @@ function vProspeccion(app) {
   cola.forEach(e => { const c = canalFrio(e);
     app.append(h('div', { class: 'card' },
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · '))), e.prioridad ? h('span', { class: 'chip' }, 'Prio ' + e.prioridad) : null, h('span', { class: 'chip' + (c === 'whatsapp' ? ' nc' : '') }, (CANALES[c] || [c])[0])),
-      h('div', { class: 'row' }, TXT_RUBRO[e.rubro] && c !== 'whatsapp' ? h('button', { class: 'enviar', type: 'button', onclick: () => escribirRubro(e, c) }, c === 'mail' ? 'Abrir mail con el texto' : 'Copiar texto y abrir Instagram') : null, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
+      h('div', { class: 'row' }, TXT_RUBRO[e.rubro] && c !== 'whatsapp' ? h('button', { class: 'enviar', type: 'button', 'data-mail-rubro': e.id, onclick: () => escribirRubro(e, c) }, c === 'mail' ? (hayMail(e) ? 'Escribir mail' : 'Abrir mail con el texto') : 'Copiar texto y abrir Instagram') : null, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Abrir ficha'), h('button', { class: 'sec', type: 'button', onclick: () => { moverEtapa(e, 'Contactado'); ruta(); } }, 'Ya lo contacté'))));
   });
   // seguimiento de contactados sin respuesta (toque 1 y 2), 20 por día
   const colaC = colaContactados();

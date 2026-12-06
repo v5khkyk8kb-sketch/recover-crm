@@ -97,10 +97,9 @@ function tarjetaEmb(e, H) {
     h('option', { value: '' }, 'Posponer…'), [[1, 'Mañana'], [3, 'En 3 días'], [7, 'En 1 semana'], [14, 'En 2 semanas'], [30, 'En 1 mes']].map(([n, t]) => h('option', { value: n }, t)));
   card.append(h('div', { class: 'row' }, sel, pos));
 
-  const ta = h('textarea', { rows: 3 }, textoEmb(e)), canal = h('select', { 'aria-label': 'Canal' }, ['instagram', 'whatsapp', 'mail'].map(k => h('option', { value: k, selected: k === canalPara(e, hl && hl.ult && hl.ult.canal) }, CANALES[k][0])));
-  card.append(h('details', {}, h('summary', {}, 'Mandar mensaje'), ta, h('div', { class: 'row' }, canal,
-    h('button', { onclick: () => abrirCanal(e, canal.value, ta.value) }, 'Abrir y mandar'),
-    h('button', { class: 'ok', onclick: () => { if (!ta.value.trim()) return; registrarEnvio(e, canal.value, ta.value); let e2 = POR_ID.get(e.id); if (estadoEmb(e2) === 'Candidato') e2 = guardarEmb(e2, { estado: 'Invitado' }); programarEmb(e2); toast('Registrado. Próximo seguimiento en ' + CADENCIA_EMB[estadoEmb(e2)] + ' d'); ruta(); } }, [ico('check', 18), ' Ya lo mandé']))));
+  const ta = h('textarea', { rows: 3 }, textoEmb(e));
+  ta._despues = () => { let e2 = POR_ID.get(e.id); if (estadoEmb(e2) === 'Candidato') e2 = guardarEmb(e2, { estado: 'Invitado' }); programarEmb(e2); toast('Próximo seguimiento en ' + CADENCIA_EMB[estadoEmb(e2)] + ' d'); };
+  card.append(h('details', {}, h('summary', {}, 'Mandar mensaje'), bloqueEnvio(e, ta, (hl && hl.ult && hl.ult.canal) || 'instagram', null, botonIA(e, ta))));
 
   const campo = (k, ph, tipo = 'text') => { const i = h('input', { type: tipo, placeholder: ph, value: dt[k] || '', 'aria-label': ph }); i.addEventListener('change', () => { guardarEmb(POR_ID.get(e.id), { [k]: i.value.trim() || null }); toast('Guardado'); }); return i; };
   card.append(h('details', {}, h('summary', {}, 'Datos del embajador'),

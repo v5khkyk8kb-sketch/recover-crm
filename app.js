@@ -382,6 +382,14 @@ function segmentosUI() {
 }
 
 /* ---- ficha ---- */
+/* Ficha → "Escribir": el mismo bloque de envío de la Bandeja (WhatsApp, Instagram, Facebook, Mercado Libre o mail), ahí mismo. */
+function escribirDesdeFicha(e) {
+  const lugar = document.getElementById('escribir-ficha'); if (!lugar) return;
+  if (lugar.firstChild) return lugar.replaceChildren();   // segundo toque: cerrar
+  const hl = typeof hilos === 'function' && hilos().find(x => x.e.id === e.id), ta = h('textarea', { rows: 4, placeholder: 'Escribí el mensaje…' });
+  lugar.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Escribir a ' + e.nombre), bloqueEnvio(e, ta, hl && hl.ult && hl.ult.canal, null, botonIA(e, ta))));
+  ta.focus(); lugar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
 function vEmpresa(app, id) {
   const e = POR_ID.get(+id); if (!e) return app.append(h('p', { class: 'vacio' }, 'No encontré esa empresa'));
   app.append(volver('#/contactos', 'Contactos'), h('h2', {}, e.nombre), h('div', {}, chips(e)));
@@ -392,12 +400,12 @@ function vEmpresa(app, id) {
   const tel = e.telefono, wa = tel && String(tel).replace(/\D/g, '');
   const acciones = h('div', { class: 'row' },
     tel && h('a', { class: 'btn sec', href: 'tel:' + tel }, ico('phone', 18), ' Llamar'),
-    tel && e.telefono_tipo === 'movil' && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn', href: 'https://wa.me/' + wa, target: '_blank', rel: 'noopener' }, 'WhatsApp'),
-    e.instagram && !e.no_contactar && h('a', { class: 'btn sec', href: 'https://instagram.com/' + encodeURIComponent(String(e.instagram).replace(/^@/, '')), target: '_blank', rel: 'noopener' }, '@' + e.instagram),
-    e.email && !e.no_contactar && h('a', { class: 'btn sec', href: 'mailto:' + String(e.email).split(/[?&\s]/)[0] }, ico('mail', 18), ' Mail'),
+    !e.no_contactar && window.bloqueEnvio && h('button', { onclick: () => escribirDesdeFicha(e) }, ico('message', 18), ' Escribir'),
+    e.instagram && !e.no_contactar && h('a', { class: 'btn sec', title: 'Ver el perfil en Instagram', href: 'https://instagram.com/' + encodeURIComponent(String(e.instagram).replace(/^@/, '')), target: '_blank', rel: 'noopener' }, 'Perfil @' + e.instagram),
     !e.no_contactar && window.toggleSeguimiento && h('button', { class: (e.etiquetas || []).includes('seguimiento') ? '' : 'sec', onclick: () => toggleSeguimiento(e) }, ico('star', 18), (e.etiquetas || []).includes('seguimiento') ? ' En seguimiento especial' : ' Seguimiento especial'),
     !e.no_contactar && window.hacerEmbajador && h('button', { class: (e.etiquetas || []).includes('embajador') ? '' : 'sec', onclick: () => hacerEmbajador(e, (e.etiquetas || []).includes('embajador')) }, ico('heart', 18), (e.etiquetas || []).includes('embajador') ? ' Es embajador (quitar)' : ' Hacer embajador'));
   app.append(h('div', { class: 'card' }, acciones, e.no_contactar && h('small', {}, 'Botones de mensaje ocultos por la marca No contactar.')));
+  app.append(h('div', { id: 'escribir-ficha' }));
 
   const dato = (k, v) => v ? h('div', { class: 'dato' }, h('span', {}, k), h('span', {}, v)) : null;
   app.append(h('div', { class: 'card' }, dato('Rubro', e.rubro), dato('Lugar', lugar(e)), dato('Dirección', e.direccion), dato('Teléfono', [e.telefono, ...(e.telefonos_extra || [])].filter(Boolean).join(' · ')),
@@ -458,7 +466,7 @@ function vPipeline(app) {
 }
 
 /* ---- cotizador y ventas ---- */
-const resumenItems = items => items.filter(i => PROD[i.c]).map(i => i.q + '× ' + PROD[i.c].n).join(', ');
+const resumenItems = items => (items || []).filter(i => PROD[i.c] || i.n).map(i => i.q + '× ' + (PROD[i.c] ? PROD[i.c].n : i.n)).join(', ');   // i.n: producto de Mercado Libre (título de la publicación)
 function textoCotizacion(e, c) {
   const r = calcular(c.items, c.desc);
   return [`Hola! Te paso el presupuesto de Recover para ${e.nombre}:`, '',
@@ -508,7 +516,7 @@ function vCotizar(app, arg) {
       h('pre', {}, txt),
       h('div', { class: 'row' },
         h('button', { class: 'sec', onclick: async () => { try { await navigator.clipboard.writeText(txt); toast('Copiado'); } catch (_) { toast('No pude copiar'); } } }, 'Copiar texto'),
-        wa && !e.no_contactar && !e.sin_whatsapp && h('a', { class: 'btn sec', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) }, 'Texto por mi WhatsApp'),
+        wa && !e.no_contactar && !e.sin_whatsapp && !(db && hayWA(e)) && h('a', { class: 'btn sec', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) }, 'Texto por mi WhatsApp'),   // con WhatsApp conectado se usa "Mandar PDF por WhatsApp" (directo)
         h('button', { class: 'sec', onclick: () => imprimir(e, { ...C, fecha: hoy() }) }, 'Imprimir'),
         db && !e.no_contactar && h('button', { class: 'sec', onclick: ev => copiarLinkCotizacion(e, C, r, ev.currentTarget) }, 'Copiar link del PDF')),
       db && typeof hayWA === 'function' && hayWA(e) && !e.no_contactar && !e.sin_whatsapp && h('div', { class: 'row' },

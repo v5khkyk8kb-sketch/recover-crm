@@ -70,10 +70,9 @@ function tarjetaSeg(e, H, sugerido) {
   }
 
   // mensaje (editable) + canal
-  const ta = h('textarea', { rows: 3 }, textoSeg(e, espera)), canal = h('select', { 'aria-label': 'Canal' }, ['whatsapp', 'instagram', 'mail', 'facebook', 'mercadolibre'].map(k => h('option', { value: k, selected: k === canalPara(e, hl && hl.ult && hl.ult.canal) }, CANALES[k][0])));
-  card.append(h('details', {}, h('summary', {}, 'Mandar seguimiento'), ta, h('div', { class: 'row' }, canal,
-    h('button', { onclick: () => abrirCanal(e, canal.value, ta.value) }, 'Abrir y mandar'),
-    h('button', { class: 'ok', onclick: () => { if (!ta.value.trim()) return; registrarEnvio(e, canal.value, ta.value); programarSeg(POR_ID.get(e.id), cadenciaSeg(e)); toast('Registrado. Próximo seguimiento en ' + cadenciaSeg(e) + ' d'); ruta(); } }, [ico('check', 18), ' Ya lo mandé']))));
+  const ta = h('textarea', { rows: 3 }, textoSeg(e, espera));
+  ta._despues = () => { programarSeg(POR_ID.get(e.id), cadenciaSeg(e)); toast('Próximo seguimiento en ' + cadenciaSeg(e) + ' d'); };   // después de mandar (directo o confirmado)
+  card.append(h('details', {}, h('summary', {}, 'Mandar seguimiento'), bloqueEnvio(e, ta, hl && hl.ult && hl.ult.canal, null, botonIA(e, ta))));
 
   const pos = h('select', { 'aria-label': 'Posponer', onchange: ev => { const n = +ev.target.value; if (!n) return; programarSeg(POR_ID.get(e.id), n); toast('Seguimiento en ' + n + ' d'); ruta(); } },
     h('option', { value: '' }, 'Posponer…'), [[1, 'Mañana'], [3, 'En 3 días'], [7, 'En 1 semana'], [14, 'En 2 semanas']].map(([n, t]) => h('option', { value: n }, t)));
