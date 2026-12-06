@@ -199,3 +199,11 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .rend .rend-fila .tira{margin:6px 0 4px}.rend .rend-fila small{display:block;overflow-wrap:anywhere}
 /* clientes de MXC (misma cuenta de Mercado Libre) */
 .chip.mxc { background: #7c3aed22; color: #a78bfa; border-color: #7c3aed66; margin-left: 6px; font-size: 11px; }
+/* Ventas: gráfico mensual (mejora 8) */
+.graf-ventas .barras{display:flex;align-items:flex-end;gap:6px;height:180px;margin:8px 0 6px;padding-top:4px}
+.graf-ventas .barra{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.graf-ventas .barra .relleno{width:100%;max-width:34px;background:var(--brand-soft);border-radius:6px 6px 2px 2px;border:1px solid var(--brand)}
+.graf-ventas .barra.actual .relleno{background:var(--brand)}
+.graf-ventas .barra small{font-size:11px;color:var(--text-2);white-space:nowrap}
+.graf-ventas .barra .monto{font-variant-numeric:tabular-nums}
+@media (max-width:480px){.graf-ventas .barras{gap:3px}.graf-ventas .barra .monto{display:none}}

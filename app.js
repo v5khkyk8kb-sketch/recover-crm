@@ -551,6 +551,7 @@ function vVentas(app) {
   app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0)), 'vendido este mes'), kpi(delMes.length, 'ventas este mes'),
     kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes' + (S.config.tc ? '' : ' (cargá el tipo de cambio)')),
     kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago')));
+  app.append(graficoVentas(act));
   app.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   if (!S.ventas.length) app.append(h('p', { class: 'vacio' }, 'Todavía no hay ventas. Se registran desde la ficha → Cotizar.'));
   S.ventas.slice().reverse().forEach(v => app.append(h('div', { class: 'card' },
@@ -559,6 +560,32 @@ function vVentas(app) {
     h('div', { class: 'row' }, h('select', { onchange: ev => { v.estado = ev.target.value; guardar(); toast('Estado: ' + v.estado); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
       h('input', { placeholder: 'Comprobante (nº o link)', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'))));
+}
+/* Mejora 8: lo vendido mes a mes (últimos 12) y el ticket promedio. Sin canceladas. */
+function graficoVentas(act) {
+  const p2 = n => String(n).padStart(2, '0'), [a0, m0] = hoy().slice(0, 7).split('-').map(Number);
+  const meses = Array.from({ length: 12 }, (_, i) => { const d = new Date(a0, m0 - 12 + i, 1); return d.getFullYear() + '-' + p2(d.getMonth() + 1); });
+  const NOM = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const datos = meses.map(ym => { const l = act.filter(v => (v.fecha || '').startsWith(ym)), t = l.reduce((a, v) => a + (+v.total || 0), 0); return { ym, n: l.length, t }; });
+  const max = Math.max(1, ...datos.map(d => d.t)), ult = datos[11], ant = datos[10];
+  const en12 = datos.reduce((a, d) => a + d.n, 0), tot12 = datos.reduce((a, d) => a + d.t, 0);
+  const ticket = (t, n) => n ? pesos(t / n) : '—';
+  const dif = ant.t ? Math.round((ult.t - ant.t) / ant.t * 100) : null;
+  const caja = h('div', { class: 'card graf-ventas' },
+    h('div', { class: 'kpis' },
+      kpi(ticket(ult.t, ult.n), 'ticket promedio del mes'),
+      kpi(ticket(tot12, en12), 'ticket promedio 12 meses'),
+      kpi(pesos(tot12), 'vendido en 12 meses'),
+      kpi(dif == null ? '—' : (dif > 0 ? '+' : '') + dif + '%', 'vs. mes anterior', dif == null ? '' : dif >= 0 ? 'ok' : 'bad')),
+    h('h3', {}, 'Vendido por mes'));
+  if (!en12) { caja.append(h('p', { class: 'vacio' }, 'El gráfico aparece con la primera venta registrada.')); return caja; }
+  caja.append(h('div', { class: 'barras', role: 'img', 'aria-label': 'Ventas de los últimos 12 meses: ' + datos.filter(d => d.n).map(d => NOM[+d.ym.slice(5) - 1] + ' ' + pesos(d.t)).join(', ') },
+    ...datos.map((d, i) => h('div', { class: 'barra' + (i === 11 ? ' actual' : ''), title: NOM[+d.ym.slice(5) - 1] + ' ' + d.ym.slice(0, 4) + ': ' + pesos(d.t) + ' · ' + d.n + (d.n === 1 ? ' venta' : ' ventas') + (d.n ? ' · ticket ' + pesos(d.t / d.n) : '') },
+      h('small', { class: 'monto' }, d.t ? (d.t >= 1e6 ? (d.t / 1e6).toFixed(1).replace('.', ',') + 'M' : Math.round(d.t / 1000) + 'k') : ''),
+      h('div', { class: 'relleno', style: 'height:' + Math.max(d.t ? 4 : 0, Math.round(d.t / max * 100)) + '%' }),
+      h('small', { class: 'mes' }, NOM[+d.ym.slice(5) - 1])))));
+  caja.append(h('small', {}, 'Montos en pesos, sin ventas canceladas. Tocá o pasá el mouse por una barra para ver el detalle.'));
+  return caja;
 }
 function exportarVentas() {
   const cols = ['Fecha', 'Cliente', 'Teléfono', 'Dirección', 'Ciudad', 'Productos', 'Cantidad', 'Total cobrado', 'Forma de pago', 'Forma de entrega', 'Costo', 'Ganancia', 'Comprobante', 'Estado'];
