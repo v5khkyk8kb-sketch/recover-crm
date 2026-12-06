@@ -456,9 +456,9 @@ function lineaTiempo(e) {
   msgsDe(e.id).forEach(m => {
     const txt = m.resumen || '', dia = (m.fecha || '').slice(0, 10), interno = m.direccion === 'interno' || m.canal === 'nota';
     if (interno && ((/^Cotización:/.test(txt) && diaCot.has(dia)) || (/^Venta:/.test(txt) && diaVta.has(dia)))) return;
-    const etapa = interno && /^Etapa: /.test(txt);
-    ev.push({ f: m.fecha || '', tipo: interno ? 'nota' : 'msg', clase: etapa ? 'etapa' : interno ? 'nota' : m.direccion === 'in' ? 'in' : 'out', ico: etapa ? 'kanban' : ICO[m.canal] || 'message',
-      tit: etapa ? 'Pasó a ' + txt.slice(7) : interno ? (m.canal && m.canal !== 'nota' ? 'Nota · ' + (CANAL[m.canal] || m.canal) : 'Nota') : (CANAL[m.canal] || m.canal) + (m.direccion === 'in' ? ' · recibido' : ' · enviado'),
+    const etapa = interno && /^Etapa: /.test(txt), dir = interno ? 'int' : typeof dirEf === 'function' ? dirEf(m) : m.direccion;   // notas viejas "dice que…" = respuesta del cliente
+    ev.push({ f: m.fecha || '', tipo: interno ? 'nota' : 'msg', clase: etapa ? 'etapa' : interno ? 'nota' : dir === 'in' ? 'in' : 'out', ico: etapa ? 'kanban' : ICO[m.canal] || 'message',
+      tit: etapa ? 'Pasó a ' + txt.slice(7) : interno ? (m.canal && m.canal !== 'nota' ? 'Nota · ' + (CANAL[m.canal] || m.canal) : 'Nota') : (CANAL[m.canal] || m.canal) + (dir === 'in' ? ' · recibido' : ' · enviado'),
       cuerpo: etapa ? '' : interno ? txt : txt.replace(/^Mensaje:\s*/, '') });
   });
   cots.forEach(c => ev.push({ f: c.fecha || '', tipo: 'plata', clase: 'cot', ico: 'receipt', tit: 'Cotización · ' + pesos(c.total) + (c.desc ? ' (' + c.desc + '% off)' : ''), cuerpo: resumenItems(c.items),
