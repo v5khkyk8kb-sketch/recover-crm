@@ -446,7 +446,7 @@ function vEmpresa(app, id) {
 
 /* Ficha → línea de tiempo única. Las notas automáticas "Cotización: …" / "Venta: …" no se repiten si está la cotización o venta de ese día. */
 const FILTROS_LT = [['todo', 'Todo'], ['msg', 'Mensajes'], ['nota', 'Notas'], ['plata', 'Cotizaciones y ventas'], ['tarea', 'Tareas']];
-let FILTRO_LT = 'todo';
+let FILTRO_LT = 'todo', FILTRO_LT_ID = null;   // el filtro se recuerda solo dentro de la misma ficha
 function lineaTiempo(e) {
   const cots = S.cotizaciones.filter(c => c.empresa_id === e.id), vts = S.ventas.filter(v => v.empresa_id === e.id);
   const diaCot = new Set(cots.map(c => (c.fecha || '').slice(0, 10))), diaVta = new Set(vts.map(v => (v.fecha || '').slice(0, 10)));
@@ -467,6 +467,8 @@ function lineaTiempo(e) {
   S.tareas.filter(t => t.empresa_id === e.id && t.hecha && !t.auto).forEach(t => ev.push({ f: t.hecha_en ? fechaLocal(t.hecha_en) : (t.vence || ''), tipo: 'tarea', clase: 'tarea', ico: 'check', tit: 'Tarea hecha · ' + (t.tipo || ''), cuerpo: t.titulo + (t.detalle ? ' — ' + t.detalle : '') }));
   ev.sort((a, b) => b.f.localeCompare(a.f));
 
+  if (FILTRO_LT_ID !== e.id || !ev.some(x => x.tipo === FILTRO_LT)) FILTRO_LT = 'todo';
+  FILTRO_LT_ID = e.id;
   const caja = h('div', { class: 'lt' });
   let cuantos = 40;
   const pintar = () => {
