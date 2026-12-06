@@ -419,11 +419,6 @@ function vEmpresa(app, id) {
   app.append(h('h3', {}, 'Pipeline'), h('div', { class: 'card' }, selE, h('small', {}, 'Cada etapa programa su seguimiento solo. "Perdido" pide motivo.'),
     e.valor_estimado && h('div', { class: 'dato' }, h('span', {}, 'Valor estimado'), h('span', {}, pesos(e.valor_estimado))),
     h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/cotizar/' + e.id }, ico('receipt', 18), ' Cotizar / registrar venta'))));
-  const cots = S.cotizaciones.filter(c => c.empresa_id === e.id), vts = S.ventas.filter(v => v.empresa_id === e.id);
-  if (cots.length || vts.length) app.append(h('h3', {}, 'Cotizaciones y ventas'),
-    ...cots.slice().reverse().map(c => h('div', { class: 'card' }, h('small', {}, fmtF(c.fecha) + ' · cotización · ' + c.desc + '% off'), h('div', {}, resumenItems(c.items) + ' — ' + pesos(c.total)),
-      h('div', { class: 'row' }, h('button', { class: 'sec', onclick: () => imprimir(e, c) }, 'PDF'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id + '?c=' + c.id }, 'Usar')))),
-    ...vts.slice().reverse().map(v => h('div', { class: 'card' }, h('small', {}, fmtF(v.fecha) + ' · venta · ' + v.estado), h('div', {}, resumenItems(v.items) + ' — ' + pesos(v.total)))));
   // marcas
   const marca = (k, label, extra) => h('label', { class: 'row' }, h('input', { type: 'checkbox', style: 'width:auto', checked: !!e[k], onchange: ev => {
     if (k === 'no_contactar') {
@@ -442,11 +437,65 @@ function vEmpresa(app, id) {
   const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)' }), tf = h('input', { type: 'date', value: sumar(hoy(), 1) }), ty = h('select', {}, TIPOS.map(x => h('option', { value: x }, x)));
   app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row' }, tf, ty),
     h('button', { onclick: () => { if (!tt.value.trim()) return; if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value }); ruta(); } }, 'Agregar')));
-  // historial
+  // historial: una sola línea de tiempo (mensajes, notas, cotizaciones, ventas y tareas hechas)
   const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)' }), rc = h('select', {}, ['telefono', 'whatsapp', 'instagram', 'mail', 'nota'].map(x => h('option', { value: x }, x)));
   app.append(h('h3', {}, 'Historial'), h('div', { class: 'card' }, h('div', { class: 'row' }, rc, rn), h('button', { class: 'sec', onclick: () => { if (rn.value.trim()) { nota(e.id, rc.value, 'interno', rn.value.trim()); cambiar(e.id, { ultimo_contacto: ahora() }); ruta(); } } }, 'Agregar al historial')),
-    ...msgsDe(e.id).map(m => h('div', { class: 'card' }, h('small', {}, [fmtF(m.fecha), m.canal, m.direccion === 'out' ? '→ enviado' : m.direccion === 'in' ? '← recibido' : 'nota'].join(' · ')), h('div', {}, m.resumen || ''))),
+    lineaTiempo(e),
     e.historial_resumen ? h('div', { class: 'card' }, h('small', {}, 'Resumen del CRM anterior'), h('div', {}, e.historial_resumen)) : '');
+}
+
+/* Ficha → línea de tiempo única. Las notas automáticas "Cotización: …" / "Venta: …" no se repiten si está la cotización o venta de ese día. */
+const FILTROS_LT = [['todo', 'Todo'], ['msg', 'Mensajes'], ['nota', 'Notas'], ['plata', 'Cotizaciones y ventas'], ['tarea', 'Tareas']];
+let FILTRO_LT = 'todo';
+function lineaTiempo(e) {
+  const cots = S.cotizaciones.filter(c => c.empresa_id === e.id), vts = S.ventas.filter(v => v.empresa_id === e.id);
+  const diaCot = new Set(cots.map(c => (c.fecha || '').slice(0, 10))), diaVta = new Set(vts.map(v => (v.fecha || '').slice(0, 10)));
+  const CANAL = { whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook', mercadolibre: 'Mercado Libre', mail: 'Mail', telefono: 'Teléfono', nota: 'Nota' };
+  const ICO = { whatsapp: 'message', instagram: 'instagram', facebook: 'facebook', mercadolibre: 'cart', mail: 'mail', telefono: 'phone', nota: 'receipt' };
+  const ev = [];
+  msgsDe(e.id).forEach(m => {
+    const txt = m.resumen || '', dia = (m.fecha || '').slice(0, 10), interno = m.direccion === 'interno' || m.canal === 'nota';
+    if (interno && ((/^Cotización:/.test(txt) && diaCot.has(dia)) || (/^Venta:/.test(txt) && diaVta.has(dia)))) return;
+    const etapa = interno && /^Etapa: /.test(txt);
+    ev.push({ f: m.fecha || '', tipo: interno ? 'nota' : 'msg', clase: etapa ? 'etapa' : interno ? 'nota' : m.direccion === 'in' ? 'in' : 'out', ico: etapa ? 'kanban' : ICO[m.canal] || 'message',
+      tit: etapa ? 'Pasó a ' + txt.slice(7) : interno ? (m.canal && m.canal !== 'nota' ? 'Nota · ' + (CANAL[m.canal] || m.canal) : 'Nota') : (CANAL[m.canal] || m.canal) + (m.direccion === 'in' ? ' · recibido' : ' · enviado'),
+      cuerpo: etapa ? '' : txt });
+  });
+  cots.forEach(c => ev.push({ f: c.fecha || '', tipo: 'plata', clase: 'cot', ico: 'receipt', tit: 'Cotización · ' + pesos(c.total) + (c.desc ? ' (' + c.desc + '% off)' : ''), cuerpo: resumenItems(c.items),
+    extra: h('div', { class: 'row' }, h('button', { class: 'sec', onclick: () => imprimir(e, c) }, 'PDF'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id + '?c=' + c.id }, 'Usar')) }));
+  vts.forEach(v => ev.push({ f: v.fecha || '', tipo: 'plata', clase: 'venta', ico: 'cash', tit: 'Venta · ' + pesos(v.total) + ' · ' + v.estado, cuerpo: resumenItems(v.items) }));
+  S.tareas.filter(t => t.empresa_id === e.id && t.hecha && !t.auto).forEach(t => ev.push({ f: t.hecha_en ? fechaLocal(t.hecha_en) : (t.vence || ''), tipo: 'tarea', clase: 'tarea', ico: 'check', tit: 'Tarea hecha · ' + (t.tipo || ''), cuerpo: t.titulo + (t.detalle ? ' — ' + t.detalle : '') }));
+  ev.sort((a, b) => b.f.localeCompare(a.f));
+
+  const caja = h('div', { class: 'lt' });
+  let cuantos = 40;
+  const pintar = () => {
+    const l = ev.filter(x => FILTRO_LT === 'todo' || x.tipo === FILTRO_LT);
+    const filtros = h('div', { class: 'row lt-filtros', role: 'group', 'aria-label': 'Filtrar historial' }, FILTROS_LT.map(([k, n]) => {
+      const c = k === 'todo' ? ev.length : ev.filter(x => x.tipo === k).length;
+      return c || k === 'todo' ? h('button', { class: FILTRO_LT === k ? '' : 'sec', 'aria-pressed': String(FILTRO_LT === k), onclick: () => { FILTRO_LT = k; cuantos = 40; pintar(); } }, n + ' (' + c + ')') : null;
+    }));
+    const lista = h('ol', { class: 'lt-lista' }); let diaPrev = null;
+    l.slice(0, cuantos).forEach(x => {
+      const dia = x.f.slice(0, 10);
+      if (dia !== diaPrev) { lista.append(h('li', { class: 'lt-dia' }, diaLegible(dia))); diaPrev = dia; }
+      const hora = /\d{2}:\d{2}/.test(x.f.slice(11)) ? x.f.slice(11, 16) : '';
+      lista.append(h('li', { class: 'lt-item ' + x.clase }, h('span', { class: 'lt-ico', 'aria-hidden': 'true' }, ico(x.ico, 16)),
+        h('div', { class: 'lt-cont' }, h('div', { class: 'lt-tit' }, h('b', {}, x.tit), hora && h('small', {}, hora)), x.cuerpo && h('div', { class: 'lt-txt' }, x.cuerpo), x.extra || null)));
+    });
+    caja.replaceChildren(filtros, l.length ? lista : h('p', { class: 'vacio' }, ev.length ? 'Nada de este tipo todavía' : 'Todavía no hay nada en el historial'),
+      l.length > cuantos ? h('button', { class: 'sec', onclick: () => { cuantos += 60; pintar(); } }, 'Ver más (' + (l.length - cuantos) + ')') : '');
+  };
+  pintar();
+  return caja;
+}
+const fechaLocal = iso => { const d = new Date(iso); if (isNaN(d)) return String(iso || ''); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+function diaLegible(dia) {
+  if (!dia) return 'Sin fecha';
+  if (dia === hoy()) return 'Hoy';
+  if (dia === sumar(hoy(), -1)) return 'Ayer';
+  const d = new Date(dia + 'T12:00'), dd = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][d.getDay()];
+  return dd + ' ' + fmtF(dia);
 }
 
 /* ---- pipeline ---- */

@@ -208,3 +208,23 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .graf-ventas .barra .monto{font-variant-numeric:tabular-nums}
 @media (max-width:480px){.graf-ventas .barras{gap:3px}.graf-ventas .barra .monto{display:none}}
 .graf-ventas .barra .relleno[style*="height:0%"]{border:0}
+
+/* Ficha: línea de tiempo única (mejora 9) */
+.lt-filtros{flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.lt-filtros button{padding:6px 12px;font-size:13px;min-height:36px}
+.lt-lista{list-style:none;margin:0;padding:0 0 0 4px;position:relative}
+.lt-lista::before{content:"";position:absolute;left:19px;top:8px;bottom:8px;width:2px;background:var(--border)}
+.lt-dia{font-size:12px;font-weight:600;color:var(--text-2);text-transform:capitalize;margin:14px 0 6px 40px}
+.lt-item{display:flex;gap:10px;align-items:flex-start;margin:6px 0;position:relative}
+.lt-ico{flex:0 0 32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);color:var(--text-2);border:2px solid var(--surface);z-index:1}
+.lt-cont{flex:1;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:8px 12px;overflow-wrap:anywhere}
+.lt-tit{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.lt-tit small{color:var(--text-2);white-space:nowrap}
+.lt-txt{font-size:14px;margin-top:2px;white-space:pre-line}
+.lt-cont .row{margin-top:6px}
+.lt-item.in .lt-ico{background:var(--brand-soft);color:var(--brand)}
+.lt-item.in .lt-cont{border-left:3px solid var(--brand)}
+.lt-item.nota .lt-cont,.lt-item.etapa .lt-cont{background:var(--surface-2)}
+.lt-item.etapa .lt-cont{padding:6px 12px}
+.lt-item.cot .lt-ico{background:var(--warn-soft);color:var(--warn)}
+.lt-item.venta .lt-ico,.lt-item.tarea .lt-ico{background:var(--ok-soft,var(--surface-2));color:var(--ok,var(--text))}
