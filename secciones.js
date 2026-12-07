@@ -959,11 +959,11 @@ function vProspeccion(app) {
     .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
   // mails en tanda: los de la cola que van por mail y tienen texto de su rubro, sin pasar el cupo diario
-  const deMail = cola.filter(e => canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)), cupo = Math.max(0, TOPE_MAIL - mail24);
+  const P2 = { A: 0, B: 1, C: 2 }, deMail = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)).sort((a, b) => (P2[a.prioridad] ?? 3) - (P2[b.prioridad] ?? 3)), cupo = Math.max(0, TOPE_MAIL - mail24);
   if (db && deMail.length && CFG.mlUrl) {
     const n = Math.min(deMail.length, cupo);
     app.append(h('div', { class: 'card tanda' }, h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, n ? 'Mandar el mail de presentación a ' + n + (n === 1 ? ' lead' : ' leads') : 'Cupo de mails de hoy lleno'),
-      h('small', {}, n ? 'Cada uno recibe el texto de su rubro, con su nombre. Salen de a uno (cada 4 segundos) y pasan a Contactado. Quedan ' + cupo + ' de ' + TOPE_MAIL + ' en el cupo de 24 h.' : 'Ya salieron ' + mail24 + ' mails en 24 h (tope ' + TOPE_MAIL + '). Mañana se libera.')),
+      h('small', {}, n ? 'Leads con mail y texto preparado para su rubro (' + deMail.length + ' en total). Cada uno recibe el texto de su rubro, con su nombre. Salen de a uno (cada 4 segundos) y pasan a Contactado. Quedan ' + cupo + ' de ' + TOPE_MAIL + ' en el cupo de 24 h.' : 'Ya salieron ' + mail24 + ' mails en 24 h (tope ' + TOPE_MAIL + '). Mañana se libera.')),
       n ? h('button', { class: 'enviar', type: 'button', onclick: ev => mailsEnTanda(deMail.slice(0, n), ev.currentTarget) }, 'Revisar y mandar') : null)));
   }
   if (!cola.length) app.append(vacio('No hay leads con ese filtro y un canal para contactarlos.', 'search'));
