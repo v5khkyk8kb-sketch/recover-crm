@@ -45,10 +45,11 @@ function resolverHilo(id, siguiente) {
 const atendible = e => e && !e.no_contactar && !(e.segmento_gabriel && !e.cliente);
 
 /* ---------- Claudio: avisos con prioridad ---------- */
-const P0 = /reclamo|roto|rota|quemad|denunci|estafa|defectuos|peligro|enojad|devoluci|reembols|garant[ií]a|mal estado|lastim/i;
+const P0 = /(?<![a-záéíóúüñ])(reclam|rot[oa]s?(?![a-záéíóúüñ])|quemad|denunci|estaf|defectuos|peligro|enojad|devoluci|devolv|reembols|garant[ií]a|mal estado|lastim)/i;   // con límite de palabra: "rotación" o "derrota" no son reclamo
 const P3 = /bot|gracias|lo tendremos presente|RESPONDI[ÓO] NO|no tienen lugar|no interesad|sin acci[óo]n|audio/i;
-const P1 = /compr|cotizaci|presupuesto|comprobante|transfer|pagar|reserv|pidi[óo]|pasame|mandame|PENDIENTE/i;
-const FUERTE = /pidi[óo]|PENDIENTE|compr|cotizaci|presupuesto|pasame|mandame/i;
+const COMPRA_RE = '(?<![a-záéíóúüñ])(compr(a|á|ar|o|ó|é|e|as|amos|aría|aria|arlo|arla|aremos)(?![a-záéíóúüñ])|cotizaci|presupuesto|comprobante|transfer|pagar|reserv(a|ar|o|é|amos|arlo|arla)(?![a-záéíóúüñ])|pidi[óo]|pas[aá]me|mand[aá]me)';   // "comprendo" / "reservado" no cuentan
+const P1 = new RegExp(COMPRA_RE + '|PENDIENTE', 'i');
+const FUERTE = new RegExp(COMPRA_RE + '|PENDIENTE', 'i');
 function prioDe(texto) {
   if (P0.test(texto)) return 0; if (/audio/i.test(texto)) return 2;
   if (P1.test(texto)) return /gracias/i.test(texto) && !FUERTE.test(texto) ? 3 : 1;
