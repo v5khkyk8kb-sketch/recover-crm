@@ -601,7 +601,8 @@ function vCotizar(app, arg) {
           if (ev.currentTarget.disabled) return; ev.currentTarget.disabled = true;
           registrarCotizacion(e, C, r);
           toast('Cotización guardada'); location.hash = '#/empresa/' + e.id; } }, 'Guardar cotización'),
-        h('button', { class: 'ok', onclick: () => registrarVenta(e, C, r) }, 'Registrar venta')));
+        h('button', { class: 'ok', onclick: () => registrarVenta(e, C, r) }, 'Registrar venta'),
+        db && typeof ventaConLink === 'function' && !e.no_contactar && h('button', { class: 'ok', onclick: ev => ventaConLink(e, C, r, ev.currentTarget) }, ico('link', 18), ' Venta + link de Mercado Pago')));
   }
   app.append(h('h3', {}, 'Productos'), h('div', { class: 'card' }, lineas, h('small', {}, 'Saunas Premium y XL sin stock: no aparecen.')),
     h('h3', {}, 'Condiciones'), h('div', { class: 'card' },
@@ -610,7 +611,7 @@ function vCotizar(app, arg) {
     h('h3', {}, 'Resultado'), res);
   pintarLineas(); pintar();
 }
-function registrarVenta(e, C, r) {
+function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Mercado Pago" (sigue con el cobro)
   if (!r.lineas.length) return toast('Agregá al menos un producto');
   const dir = prompt('Dirección de entrega (o "retiro"):', e.direccion || ''); if (dir === null) return;
   const ciudad = prompt('Ciudad:', e.localidad || e.departamento || ''); if (ciudad === null) return;
@@ -618,12 +619,13 @@ function registrarVenta(e, C, r) {
   const limpio = String(totalTxt).replace(/[^\d.,]/g, ''), total = totalTxt.trim() ? +(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : limpio.replace(',', '.')) : r.total;   // acepta $3.950, 3950 o 3950,50
   if (!isFinite(total) || total <= 0) return toast('Total inválido');
   const costo = costoDe(C.items);
-  S.ventas.push({ id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
+  const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
     items: JSON.parse(JSON.stringify(C.items.filter(i => PROD[i.c] && i.q > 0))), total, pago: C.pago, entrega: C.entrega,
-    costo, ganancia: costo == null ? null : total - costo, comprobante: '', estado: 'Falta pago' });
-  guardar();
+    costo, ganancia: costo == null ? null : total - costo, comprobante: '', estado: 'Falta pago' };
+  S.ventas.push(venta); guardar();
   nota(e.id, 'nota', 'interno', 'Venta: ' + resumenItems(C.items) + ' — ' + pesos(total));
   moverEtapa(POR_ID.get(e.id), 'Ganado');
+  if (sinIr) return venta;
   location.hash = '#/ventas';
 }
 function vVentas(app) {

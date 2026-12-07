@@ -10,6 +10,39 @@ const mpLlamar = async cuerpo => {
 };
 const ultimoRecargo = () => { try { return localStorage.getItem('mp-recargo') || '0'; } catch (_) { return '0'; } };
 
+// manda el link de pago por WhatsApp (si no se puede, copia el mensaje)
+async function mandarLinkPago(e, link, boton) {
+  const texto = 'Hola! Te paso el link para pagar con Mercado Pago (tarjeta o débito, hasta 12 cuotas): ' + link + '\nApenas se acredita te aviso y coordinamos la entrega 🙌';
+  if (!e || e.no_contactar || !hayWA(e)) { await navigator.clipboard.writeText(texto).catch(() => {}); return toast('Sin WhatsApp para este cliente: te copié el mensaje con el link'); }
+  if (boton) boton.disabled = true;
+  try {
+    const j = await llamarWA({ empresa_id: e.id, texto });
+    if (!j.ok) { await navigator.clipboard.writeText(texto).catch(() => {}); throw new Error((j.codigo === 'fuera_de_ventana' ? 'Pasaron más de 24 h desde su último mensaje: WhatsApp no deja mandar texto libre. ' : (j.error || 'WhatsApp no aceptó el mensaje') + '. ') + 'Te copié el mensaje con el link.'); }
+    const f = j.fila || {};
+    if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
+    toast('Link de pago enviado por WhatsApp');
+  } catch (err) { alert(err.message); } finally { if (boton) boton.disabled = false; }
+}
+// Cotizar → "Venta + link de Mercado Pago": registra la venta, crea el link y ofrece mandarlo, todo junto
+async function ventaConLink(e, C, r, boton) {
+  if (boton.disabled) return;
+  const v = registrarVenta(e, C, r, true); if (!v) return;   // canceló alguno de los datos
+  boton.disabled = true; boton.textContent = 'Creando link…';
+  try {
+    await sincronizando;   // la venta tiene que existir en la base (número de venta) antes de pedir el link
+    if (typeof v.id !== 'number') { await new Promise(x => setTimeout(x, 1500)); await sincronizando; }
+    if (typeof v.id !== 'number') throw new Error('La venta quedó guardada, pero todavía no subió a la base. Creá el link desde Ventas en un rato.');
+    const rec = prompt('Recargo por Mercado Pago (%), sobre ' + pesos(v.total) + ':', ultimoRecargo()); if (rec === null) { location.hash = '#/ventas'; return; }
+    const pct = Math.max(0, Math.min(30, +String(rec).replace(',', '.') || 0)); try { localStorage.setItem('mp-recargo', String(pct)); } catch (_) {}
+    const j = await mpLlamar({ accion: 'link', venta_id: v.id, recargo: pct });
+    if (!j.ok) throw new Error('La venta quedó registrada, pero no se creó el link: ' + j.error);
+    v.mp_link = j.link;
+    if (confirm('Link creado por ' + pesos(j.monto) + '.\n\n¿Se lo mando a ' + e.nombre + ' por WhatsApp?')) await mandarLinkPago(e, j.link);
+    else { await navigator.clipboard.writeText(j.link).catch(() => {}); toast('Link copiado'); }
+  } catch (err) { alert(err.message); }
+  finally { boton.disabled = false; location.hash = '#/ventas'; }
+}
+
 // línea de ganancia con su desglose
 function detalleGanancia(v) {
   if (v.ganancia == null) return v.costo == null ? ' · ganancia: falta el costo de algún producto' : '';
@@ -22,18 +55,7 @@ function cobroVenta(v) {
   if (v.mp_pago_id) { caja.append(h('small', { class: 'pagado' }, ico('check', 16), ' Pagada por Mercado Pago' + (v.pagado_en ? ' el ' + fmtF(String(v.pagado_en).slice(0, 10)) : ''))); return caja; }
   if (v.estado !== 'Falta pago' || typeof v.id !== 'number' || !db) return caja;
   const e = POR_ID.get(v.empresa_id);
-  const mandar = async (link, boton) => {
-    const texto = 'Hola! Te paso el link para pagar con Mercado Pago (tarjeta o débito, hasta 12 cuotas): ' + link + '\nApenas se acredita te aviso y coordinamos la entrega 🙌';
-    if (!e || e.no_contactar || !hayWA(e)) { await navigator.clipboard.writeText(texto).catch(() => {}); return toast('Sin WhatsApp para este cliente: te copié el mensaje con el link'); }
-    boton.disabled = true;
-    try {
-      const j = await llamarWA({ empresa_id: e.id, texto });
-      if (!j.ok) { await navigator.clipboard.writeText(texto).catch(() => {}); throw new Error((j.codigo === 'fuera_de_ventana' ? 'Pasaron más de 24 h desde su último mensaje: WhatsApp no deja mandar texto libre. ' : (j.error || 'WhatsApp no aceptó el mensaje') + '. ') + 'Te copié el mensaje con el link.'); }
-      const f = j.fila || {};
-      if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
-      toast('Link de pago enviado por WhatsApp');
-    } catch (err) { alert(err.message); } finally { boton.disabled = false; }
-  };
+  const mandar = (link, boton) => mandarLinkPago(e, link, boton);
   const pintarLink = link => caja.replaceChildren(h('small', {}, 'Link de pago: ', h('code', {}, link.replace(/^https:\/\//, '').slice(0, 48) + '…')),
     h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => navigator.clipboard.writeText(link).then(() => toast('Link copiado'), () => toast('No pude copiar')) }, 'Copiar link'),
       e && !e.no_contactar && h('button', { type: 'button', onclick: ev => mandar(link, ev.currentTarget) }, ico('message', 18), ' Mandar por WhatsApp')));
