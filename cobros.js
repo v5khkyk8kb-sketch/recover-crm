@@ -138,6 +138,7 @@ function seccionPagosMP(app) {
 /* Ganancia por producto (7/12): cuánto deja cada producto. El total de cada venta (con descuento) y su comisión se reparten
    entre sus productos según el precio de lista. Costo: el de la tabla de productos (saunas: dólar del día). */
 const productoDeTitulo = t => { t = String(t || '');
+  if (/(piedra|cubeta|balde|cuchar|term[oó]metro|higr[oó]metro|reloj|arena|aroma|esencia|accesorio|repuesto|funda|cobertor|tapa|filtro|\bkit\b)/i.test(t)) return null;   // accesorios: no son un sauna (igual que en la base)
   if (/sauna/i.test(t)) return /hexag/i.test(t) ? 'SAU-HEX' : /\bxl\b/i.test(t) ? 'SAU-XL' : /premium/i.test(t) ? 'SAU-PRE' : 'SAU-CLA';
   if (/ovalad/i.test(t)) return 'PIS-OVA';
   if (/(piscina|cold ?plunge|ice ?bath|ba[nñ]era)/i.test(t)) return /premium/i.test(t) ? 'PIS-PRE' : /b[aá]sic/i.test(t) ? 'PIS-BAS' : null;

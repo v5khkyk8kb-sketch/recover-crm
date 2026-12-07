@@ -9,6 +9,7 @@ const ORDEN_ETAPA = e => e.etapa === 'Ganado' ? 99 : e.etapa === 'Perdido' ? 0.5
 function paresDuplicados() {
   const grupos = new Map(), add = (k, id) => { let g = grupos.get(k); if (!g) grupos.set(k, g = []); g.push(id); };
   for (const e of POR_ID.values()) {
+    if (esMXC(e)) continue;   // MXC tiene sus propios contactos: no se cruzan con los de Recover
     const n = normNombre(e.nombre); if (n.length >= 4) add('nombre:' + n, e.id);
     for (const k of clavesCanal(e)) add({ t: 'tel', m: 'mail', i: 'ig' }[k[0]] + ':' + k.slice(2), e.id);
   }
