@@ -9,10 +9,10 @@
   --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
 :root[data-theme=light]{
   --bg:#e9f1fb;--surface:rgba(255,255,255,.72);--surface-2:rgba(214,230,250,.7);--border:rgba(10,95,147,.22);--text:#0a1730;--text-2:#4a617f;
-  --brand:#0a7bd1;--brand-strong:#0b2a55;--on-brand:#fff;--brand-soft:rgba(10,123,209,.1);
-  --ok:#0a8a4a;--ok-soft:rgba(10,138,74,.12);--warn:#a45a00;--warn-soft:rgba(164,90,0,.12);--bad:#c4264f;--bad-soft:rgba(196,38,79,.1);--info:#0a7bd1;
+  --brand:#065a9c;--brand-strong:#0b2a55;--on-brand:#fff;--brand-soft:rgba(10,123,209,.1);   /* 7/12: azul, verde y naranja más oscuros para llegar a 4,5:1 sobre los fondos celestes */
+  --ok:#056c3a;--ok-soft:rgba(10,138,74,.12);--warn:#8a4a00;--warn-soft:rgba(164,90,0,.12);--bad:#c4264f;--bad-soft:rgba(196,38,79,.1);--info:#065a9c;
   --acento:#6d3fd8;--acento-2:#c2188f;--neon:0 0 0 1px rgba(10,123,209,.2),0 6px 24px rgba(10,123,209,.1);
-  --shadow:0 8px 28px rgba(20,50,100,.12);--foco:#0a7bd1;color-scheme:light}
+  --shadow:0 8px 28px rgba(20,50,100,.12);--foco:#065a9c;color-scheme:light}
 
 /* fondo: rejilla + resplandores */
 body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,system-ui,sans-serif;position:relative;min-height:100vh}
@@ -257,3 +257,7 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 @media(min-width:700px){.esq.grilla{grid-template-columns:repeat(2,1fr)}}
 .esq.grilla .esq-b{height:190px}
 @media (prefers-reduced-motion:reduce){.esq-b{animation:none}}
+
+/* Tema claro: contraste (mejora 13) */
+:root[data-theme=light] header > span{color:#8fd3ff}
+:root[data-theme=light] .chip.mxc{color:#5b33c0;background:rgba(124,58,237,.1);border-color:rgba(91,51,192,.35)}
