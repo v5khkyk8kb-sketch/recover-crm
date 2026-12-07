@@ -108,13 +108,19 @@ function sincronizar() {
     if (VISTO.tc !== tc) { const { error } = await db.from('config').upsert({ clave: 'tc', valor: S.config.tc ?? null }); if (!error) VISTO.tc = tc; }
   });
 }
+// primera página con el total; el resto de las páginas en paralelo (antes iban una tras otra: ~2 s con 5.000+ empresas)
 async function traerTodo(tabla, cols = '*', orden = 'id') {
-  const out = [];
-  for (let d = 0; ; d += 1000) {
-    const { data, error } = await db.from(tabla).select(cols).order(orden).range(d, d + 999);
-    if (error) throw new Error(tabla + ': ' + error.message);
-    out.push(...data); if (data.length < 1000) return out;
+  const pagina = d => db.from(tabla).select(cols, d === 0 ? { count: 'exact' } : undefined).order(orden).range(d, d + 999);
+  const primera = await pagina(0);
+  if (primera.error) throw new Error(tabla + ': ' + primera.error.message);
+  const out = [...primera.data], total = primera.count;
+  if (primera.data.length < 1000) return out;
+  if (total == null) {   // sin total: como antes, de a una
+    for (let d = 1000; ; d += 1000) { const { data, error } = await pagina(d); if (error) throw new Error(tabla + ': ' + error.message); out.push(...data); if (data.length < 1000) return out; }
   }
+  const resto = await Promise.all(Array.from({ length: Math.ceil(total / 1000) - 1 }, (_, i) => pagina((i + 1) * 1000)));
+  for (const r of resto) { if (r.error) throw new Error(tabla + ': ' + r.error.message); out.push(...r.data); }
+  const vistos = new Set(); return out.filter(x => { const k = x[orden]; if (k == null) return true; if (vistos.has(k)) return false; vistos.add(k); return true; });   // por si entró una fila entre páginas
 }
 const sinNulos = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== false && !(Array.isArray(v) && !v.length)));
 /* Estado de Claudio: la base manda; lo que ya tenías guardado solo en este navegador se sube una vez. */
@@ -267,11 +273,13 @@ function moverEtapa(e, etapa) {
 
 /* ---------- vistas ---------- */
 const VISTAS = { hoy: vHoy, contactos: vContactos, pipeline: vPipeline, tareas: vTareas, mas: vMas, empresa: vEmpresa, cotizar: vCotizar, ventas: vVentas };
+let rutaPrevia = null;
 function ruta() {
   const [, v = 'hoy', arg] = location.hash.split('/');
+  const misma = rutaPrevia === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
   if (window.marcarMenu) marcarMenu(v);
   const app = $('#app'); app.replaceChildren();
-  (VISTAS[v] || vHoy)(app, arg); window.scrollTo(0, 0);
+  (VISTAS[v] || vHoy)(app, arg); window.scrollTo(0, misma ? y : 0);
   if (window.actualizarTitulo) actualizarTitulo();
 }
 const chips = e => [
@@ -463,7 +471,7 @@ function lineaTiempo(e) {
       cuerpo: etapa ? '' : interno ? txt : txt.replace(/^Mensaje:\s*/, '') });
   });
   cots.forEach(c => ev.push({ f: c.fecha || '', tipo: 'plata', clase: 'cot', ico: 'receipt', tit: 'Cotización · ' + pesos(c.total) + (c.desc ? ' (' + c.desc + '% off)' : ''), cuerpo: resumenItems(c.items),
-    extra: h('div', { class: 'row' }, h('button', { class: 'sec', onclick: () => imprimir(e, c) }, 'PDF'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id + '?c=' + c.id }, 'Usar')) }));
+    extra: h('div', { class: 'row' }, h('button', { class: 'sec', title: 'Descarga el presupuesto en PDF', onclick: () => descargarPdfCot(e, c) }, ico('download', 16), ' PDF'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id + '?c=' + c.id }, 'Usar')) }));
   vts.forEach(v => ev.push({ f: v.fecha || '', tipo: 'plata', clase: 'venta', ico: 'cash', tit: 'Venta · ' + pesos(v.total) + ' · ' + v.estado, cuerpo: resumenItems(v.items) }));
   S.tareas.filter(t => t.empresa_id === e.id && t.hecha && !t.auto).forEach(t => ev.push({ f: t.hecha_en ? fechaLocal(t.hecha_en) : (t.vence || ''), tipo: 'tarea', clase: 'tarea', ico: 'check', tit: 'Tarea hecha · ' + (t.tipo || ''), cuerpo: t.titulo + (t.detalle ? ' — ' + t.detalle : '') }));
   ev.sort((a, b) => b.f.localeCompare(a.f));
@@ -491,6 +499,12 @@ function lineaTiempo(e) {
   };
   pintar();
   return caja;
+}
+function descargarPdfCot(e, c) {   // el PDF real, armado acá mismo (sin ventana emergente ni internet)
+  if (typeof pdfCotizacion !== 'function') return imprimir(e, c);
+  const nombre = 'Presupuesto-Recover-' + String(e.nombre || 'cliente').normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.pdf';
+  const url = URL.createObjectURL(pdfCotizacion(e, c)), a = h('a', { href: url, download: nombre });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 const fechaLocal = iso => { const d = new Date(iso); if (isNaN(d)) return String(iso || ''); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 function diaLegible(dia) {
