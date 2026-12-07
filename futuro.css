@@ -259,5 +259,5 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 @media (prefers-reduced-motion:reduce){.esq-b{animation:none}}
 
 /* Tema claro: contraste (mejora 13) */
-:root[data-theme=light] header > span{color:#8fd3ff}
+:root[data-theme=light] #tit{color:#8fd3ff}
 :root[data-theme=light] .chip.mxc{color:#5b33c0;background:rgba(124,58,237,.1);border-color:rgba(91,51,192,.35)}
