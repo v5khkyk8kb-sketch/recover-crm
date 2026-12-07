@@ -268,3 +268,11 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 .mapa-ficha{margin:6px 0 10px;border-radius:var(--r);overflow:hidden;border:1px solid var(--border)}
 .mapa-ficha iframe{display:block;width:100%;height:260px;border:0}
 .tel-num{font-family:var(--mono);font-size:16px;letter-spacing:.04em}
+
+/* Duplicados (7/12) */
+.dup-par{display:grid;grid-template-columns:1fr;gap:10px;margin:8px 0}
+@media(min-width:760px){.dup-par{grid-template-columns:1fr 1fr}}
+.dup-lado{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.dup-lado.sug{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
+.dup-lado > button{margin-top:6px}
+.card.dup.riesgo{border-left:3px solid var(--bad)}
