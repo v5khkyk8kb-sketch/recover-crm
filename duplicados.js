@@ -56,6 +56,7 @@ function pintarDuplicados(zona) {
   const riesgo = pares.filter(p => p.riesgo).length;
   zona.replaceChildren(
     h('div', { class: 'kpis' }, kpi(pares.length, 'pares para revisar'), kpi(riesgo, 'con No contactar', riesgo ? 'bad' : 'ok'), kpi(pares.filter(p => p.sombra).length, 'uno ya trabajado y otro Lead')),
+    botonFusionSegura(pares, zona),
     ...pares.slice(0, DUP_PAG * LIM).map(p => tarjetaDuplicado(p, zona)),
     pares.length > DUP_PAG * LIM ? h('button', { class: 'sec', style: 'width:100%', onclick: () => { DUP_PAG++; pintarDuplicados(zona); } }, 'Ver más (' + (pares.length - DUP_PAG * LIM) + ')') : '');
 }
@@ -100,6 +101,31 @@ async function fusionarDup(queda, sale, boton, zona) {
     if (hecha) alert('Se fusionaron bien, pero no pude recargar los datos (' + err.message + '). Recargá la página.');
     else { alert('No se fusionaron:\n' + err.message); boton.disabled = false; boton.replaceChildren(ico('check', 18), ' Quedarse con esta'); }
   } finally { DUP_TRABAJANDO = false; }
+}
+
+// los "seguros": coinciden en 3 o 4 datos (nombre, teléfono, mail, Instagram). Se fusionan de una vez, quedándose con la sugerida.
+function botonFusionSegura(pares, zona) {
+  const seguros = pares.filter(p => p.n >= 3);
+  if (!seguros.length) return '';
+  return h('div', { class: 'card' }, h('small', {}, seguros.length + ' pares coinciden en 3 o 4 datos (casi seguro es el mismo lugar cargado dos veces).'),
+    h('button', { type: 'button', onclick: async ev => {
+      const b = ev.currentTarget; if (DUP_TRABAJANDO) return;
+      if (!confirm('Fusionar ' + seguros.length + ' pares seguros, quedándose en cada uno con la "Sugerida" (la más avanzada o con más historial).\n\nSe juntan mensajes, tareas, ventas y datos; si alguna estaba en No contactar, la fusionada también queda así. Las otras se borran (queda una copia de cada una en el registro de fusiones).\n\n¿Seguir?')) return;
+      DUP_TRABAJANDO = true; b.disabled = true; let ok = 0, fallos = 0; const borradas = new Set();
+      try {
+        await sincronizando;
+        for (const p of seguros) {
+          if (borradas.has(p.a) || borradas.has(p.b)) continue;   // ya se fusionó en otro par
+          const q = sugerida(p.A, p.B), sale = q === p.A ? p.B : p.A;
+          b.textContent = 'Fusionando ' + (ok + fallos + 1) + ' de ' + seguros.length + '…';
+          const { error } = await db.rpc('fusionar_empresas', { p_queda: q.id, p_sale: sale.id });
+          if (error) fallos++; else { ok++; borradas.add(sale.id); }
+        }
+        toast(ok + ' pares fusionados' + (fallos ? ' · ' + fallos + ' no se pudieron' : ''));
+        await cargarDesdeBase(); armar(); if (location.hash.startsWith('#/duplicados')) ruta();
+      } catch (err) { alert('Se cortó a mitad (' + ok + ' fusionados): ' + err.message + '\nRecargá la página.'); }
+      finally { DUP_TRABAJANDO = false; }
+    } }, ico('check', 18), ' Fusionar los ' + seguros.length + ' seguros'));
 }
 
 async function noSonDup(p, boton, zona) {
