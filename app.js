@@ -142,7 +142,7 @@ async function cargarDesdeBase() {
   $('#app').replaceChildren(esqueleto(4));
   const [empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar] = await Promise.all([
     traerTodo('empresas', EMP_COLS),
-    traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').catch(() => null)]);
+    traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
   const fecha = v => v && String(v).replace('T', ' ').slice(0, 16);
   seed = { empresas: empresas.map(e => sinNulos({ ...e, primer_contacto: fecha(e.primer_contacto), ultimo_contacto: fecha(e.ultimo_contacto) })), mensajes: [], tareas: [], etapas: [],
     informe: 'Datos desde Supabase. El informe de la migración está en crm/migracion/salida/informe.md.' };
@@ -729,7 +729,7 @@ async function refrescarMensajes() {
   if (refrescando) { repetir = true; return; }
   refrescando = true;
   try {
-    const [msgs, sinAsignar] = await Promise.all([traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('mensajes_sin_asignar', '*', 'id').catch(() => null)]);
+    const [msgs, sinAsignar] = await Promise.all([traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
     const conocidos = new Set(S.mensajes.map(m => String(m.id)));
     const nuevos = msgs.filter(m => !conocidos.has(String(m.id)));
     if (nuevos.some(m => m.empresa_id && !POR_ID.has(m.empresa_id))) {      // llegó alguien que todavía no estaba en la lista

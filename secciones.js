@@ -646,8 +646,9 @@ async function asignarMail(f, e) {
   toast('Asignado a ' + e.nombre); ruta();
 }
 async function descartarMail(f) {
-  if (!db || !confirm('¿Descartar este mail? No se puede deshacer.')) return;
-  const { error } = await db.from('mensajes_sin_asignar').delete().eq('id', f.id);
+  if (!db || !confirm('¿Descartar este mail? Deja de aparecer acá.')) return;
+  // se marca, no se borra: Gmail se sincroniza mirando los últimos días y, si se borrara, el mail volvería a aparecer
+  const { error } = await db.from('mensajes_sin_asignar').update({ descartado: true }).eq('id', f.id);
   if (error) return toast('No se pudo descartar: ' + error.message);
   S.sinAsignar = S.sinAsignar.filter(x => x.id !== f.id); toast('Descartado'); ruta();
 }
