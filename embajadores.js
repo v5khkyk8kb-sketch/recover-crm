@@ -54,7 +54,8 @@ async function crearEmbajador(nombre, ig, tel) {
   nombre = nombre.trim(); ig = limpiarIG(ig);
   if (!nombre) return toast('Poné el nombre');
   const t = normalizarTel(tel); if (t === undefined) return toast('No reconozco ese teléfono. Usá 09X XXX XXX o +código de país');
-  const dup = ig ? EMP.find(e => (e.instagram || '').toLowerCase() === ig) : null;
+  const t8 = t ? String(t).replace(/\D/g, '').slice(-8) : '';   // mismo Instagram (con o sin @) o mismo teléfono = ya existe
+  const dup = [...POR_ID.values()].find(e => (ig && String(e.instagram || '').trim().toLowerCase().replace(/^@/, '') === ig) || (t8.length === 8 && String(e.telefono || '').replace(/\D/g, '').slice(-8) === t8)) || null;
   if (dup) { if (enEmb(dup)) return toast('Ya es embajador: ' + dup.nombre); toast('Ya existe: ' + dup.nombre); return hacerEmbajador(dup); }
   const fila = { nombre, rubro: 'Embajador', instagram: ig || null, telefono: t || null, telefono_tipo: t ? (t.startsWith('+5989') ? 'movil' : null) : null, etapa: 'Lead', prioridad: null,
     origen: ['embajadores'], etiquetas: [EMB], campos: { emb: { estado: 'Candidato' } }, duenio: 'joaquin' };

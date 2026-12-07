@@ -4,7 +4,7 @@
 let DUP_OCULTOS = null, DUP_PAG = 1, DUP_TRABAJANDO = false;
 const normNombre = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 const trabajado = e => e.etapa !== 'Lead' || e.no_contactar || e.cliente || (typeof contactado === 'function' && contactado(e));
-const ORDEN_ETAPA = e => e.etapa === 'Ganado' ? 99 : e.etapa === 'Perdido' ? 98 : ETAPAS.indexOf(e.etapa);
+const ORDEN_ETAPA = e => e.etapa === 'Ganado' ? 99 : e.etapa === 'Perdido' ? 0.5 : ETAPAS.indexOf(e.etapa);   // para sugerir: una ficha activa gana a una perdida (la fusión igual conserva Perdido/No contactar)
 
 function paresDuplicados() {
   const grupos = new Map(), add = (k, id) => { let g = grupos.get(k); if (!g) grupos.set(k, g = []); g.push(id); };
@@ -24,7 +24,7 @@ function paresDuplicados() {
   const ocultos = DUP_OCULTOS || new Set();
   return [...pares.values()].map(p => {
     const A = POR_ID.get(p.a), B = POR_ID.get(p.b), canal = ['tel', 'mail', 'ig'].some(t => p.en.has(t));
-    const sombra = canal && (trabajado(A) !== trabajado(B) || A.no_contactar !== B.no_contactar);   // uno trabajado/no contactar y el otro Lead
+    const sombra = canal && (!!trabajado(A) !== !!trabajado(B) || !!A.no_contactar !== !!B.no_contactar);   // uno trabajado/no contactar y el otro Lead
     return { ...p, A, B, n: p.en.size, sombra, riesgo: sombra && (A.no_contactar || B.no_contactar) };
   }).filter(p => p.A && p.B && !ocultos.has(p.a + '-' + p.b) && (p.n >= 2 || p.sombra))
     .sort((x, y) => (y.riesgo - x.riesgo) || (y.sombra - x.sombra) || (y.n - x.n) || (x.a - y.a));
@@ -86,15 +86,20 @@ async function fusionarDup(queda, sale, boton, zona) {
     (sale.no_contactar && !queda.no_contactar ? 'Como «' + sale.nombre + '» está en No contactar, la fusionada también queda en No contactar. ' : '') +
     '«' + sale.nombre + '» se borra (queda una copia en el registro de fusiones).\n\n¿Seguir?')) return;
   DUP_TRABAJANDO = true; boton.disabled = true; boton.textContent = 'Fusionando…';
+  let hecha = false;
   try {
     await sincronizando;   // lo que estaba por subirse, primero
     const { data, error } = await db.rpc('fusionar_empresas', { p_queda: queda.id, p_sale: sale.id });
     if (error) throw new Error(error.message);
-    await cargarDesdeBase(); armar();   // datos frescos (la otra ya no existe)
+    hecha = true;
     toast('Fusionadas en ' + queda.nombre + (data && data.etapa ? ' · ' + data.etapa : ''));
-    if (document.body.contains(zona)) pintarDuplicados(zona);
-  } catch (err) { alert('No se fusionaron:\n' + err.message); boton.disabled = false; boton.replaceChildren(ico('check', 18), ' Quedarse con esta'); }
-  finally { DUP_TRABAJANDO = false; }
+    const y = window.scrollY;
+    await cargarDesdeBase(); armar();   // datos frescos (la otra ya no existe); esto vacía la pantalla…
+    if (location.hash.startsWith('#/duplicados')) { await ruta(); window.scrollTo(0, y); }   // …así que se vuelve a dibujar donde estabas
+  } catch (err) {
+    if (hecha) alert('Se fusionaron bien, pero no pude recargar los datos (' + err.message + '). Recargá la página.');
+    else { alert('No se fusionaron:\n' + err.message); boton.disabled = false; boton.replaceChildren(ico('check', 18), ' Quedarse con esta'); }
+  } finally { DUP_TRABAJANDO = false; }
 }
 
 async function noSonDup(p, boton, zona) {

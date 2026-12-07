@@ -4,10 +4,11 @@
    - Canal: por el canal del PRIMER mensaje que les mandamos, cuántos respondieron después (por cualquier canal).
    El período filtra por la fecha de ese primer mensaje (los contactos sin mensajes registrados solo cuentan en "Todo"). */
 let rendPeriodo = '90', rendMin = 5;
+const respondioEtapa = e => respondio(e);   // la de secciones.js (por etapa)
 const pl = (n, uno, varios) => n + ' ' + (n === 1 ? uno : varios);
 const AVANZO = ['Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'];
 
-function datosRendimiento() {
+function datosRendimiento(desde) {
   const porEmp = new Map();                                     // empresa_id → { primerOut, canal, respondioDespues }
   const ms = todosMsgs().filter(m => m.empresa_id != null && m.fecha).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   for (const m of ms) {
@@ -17,15 +18,16 @@ function datosRendimiento() {
     if (d === 'in') o.resp = true;
   }
   const ventas = new Map();
-  for (const v of S.ventas || []) if (v.estado !== 'Cancelado' && v.empresa_id != null) {
+  for (const v of S.ventas || []) if (v.estado !== 'Cancelado' && v.empresa_id != null && (!desde || String(v.fecha || '') >= desde)) {   // ventas del período elegido
     const x = ventas.get(v.empresa_id) || { n: 0, total: 0 }; x.n++; x.total += +v.total || 0; ventas.set(v.empresa_id, x);
   }
   return { porEmp, ventas };
 }
 
 function vRendimiento(app) {
-  const { porEmp, ventas } = datosRendimiento();
   const dias = rendPeriodo === 'todo' ? null : +rendPeriodo, desde = dias ? sumar(hoy(), -dias) : null;
+  const { porEmp, ventas } = datosRendimiento(desde);
+  const respondio = e => respondioEtapa(e) || !!(porEmp.get(e.id) || {}).resp;   // también cuenta quien contestó y después quedó en Perdido
   const enPeriodo = e => { if (!desde) return true; const o = porEmp.get(e.id); return !!o && o.primerOut.slice(0, 10) >= desde; };
   const base = EMP.filter(e => contactado(e) && e.rubro !== 'Consumidor final' && !(e.etiquetas || []).includes('embajador') && enPeriodo(e));   // los compradores de Mercado Libre no son prospección
 

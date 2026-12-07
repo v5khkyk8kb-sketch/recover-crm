@@ -12,7 +12,9 @@ const ALIAS_COL = {
 };
 function parseCSV(texto) {
   let t = String(texto || '').replace(/^﻿/, '');
-  const primera = t.split(/\r?\n/, 1)[0] || '', sep = (primera.match(/;/g) || []).length > (primera.match(/,/g) || []).length ? ';' : ',';
+  const sepExcel = t.match(/^sep=(.)\r?\n/i);   // Excel a veces agrega una primera línea "sep=;"
+  if (sepExcel) t = t.slice(sepExcel[0].length);
+  const primera = t.split(/\r?\n/, 1)[0] || '', sep = sepExcel ? sepExcel[1] : (primera.match(/;/g) || []).length > (primera.match(/,/g) || []).length ? ';' : ',';
   const filas = []; let fila = [], campo = '', q = false;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
@@ -29,6 +31,8 @@ function parseCSV(texto) {
   return filas.slice(1).map(f => { const o = {}; for (const [k, i] of Object.entries(idx)) o[k] = (f[i] || '').trim(); return o; });
 }
 function normTel(t) {   // Uruguay: 09x xxx xxx → +5989xxxxxxxx; fijos 2/4 xxx xxxx → +598...
+  const partes = String(t || '').split(/\s*(?:\/|;|,|\by\b|\bo\b)\s*/);   // "099… / 098…": se usa el primero válido
+  if (partes.length > 1) { for (const x of partes) { const n = normTel(x); if (n) return n; } return null; }
   let d = String(t || '').replace(/\D/g, '');
   if (d.startsWith('00')) d = d.slice(2);
   if (d.startsWith('598')) d = d.slice(3);
@@ -68,12 +72,17 @@ function analizarImport(filas, existentes) {
   return { nuevos, duplicados, invalidos };
 }
 
+/* el CSV de Excel en Windows viene en Windows-1252 (no UTF-8): sin esto "Teléfono" llegaba roto y la columna se perdía */
+async function leerTexto(f) {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (_) { return new TextDecoder('windows-1252').decode(buf); }
+}
 /* ---- pantalla ---- */
 function tarjetaImportar(zona) {
   const entrada = h('input', { type: 'file', accept: '.csv,text/csv', 'aria-label': 'Elegir archivo CSV', onchange: async ev => {
     const f = ev.target.files[0]; if (!f) return;
     if (f.size > 3e6) return toast('El archivo pasa de 3 MB');
-    const filas = parseCSV(await f.text());
+    const filas = parseCSV(await leerTexto(f));
     if (!filas.length) return toast('No encontré filas: el CSV necesita una fila de títulos (nombre, telefono, instagram, email…)');
     if (filas.length > 2000) return toast('Máximo 2.000 filas por importación');
     vistaPreviaImport(zona, analizarImport(filas, [...POR_ID.values()]), f.name);

@@ -9,7 +9,8 @@
 const SEG = 'seguimiento', SEG_TAREA = 'seg-especial';
 const enSeg = e => (e.etiquetas || []).includes(SEG);
 const cadenciaSeg = e => (REGLAS[e.etapa] || [3])[0];
-const pasoDe = e => S.tareas.filter(t => t.empresa_id === e.id && !t.hecha).sort((a, b) => (a.vence || '9').localeCompare(b.vence || '9'))[0];
+const pasoDe = e => { const ab = S.tareas.filter(t => t.empresa_id === e.id && !t.hecha), seg = ab.filter(t => t.detalle === SEG_TAREA);   // primero la tarea propia del seguimiento: si no, posponer no cambiaba nada en pantalla
+  return (seg.length ? seg : ab).sort((a, b) => (a.vence || '9').localeCompare(b.vence || '9'))[0]; };
 const cerrarTareasSeg = id => S.tareas.forEach(t => { if (t.empresa_id === id && !t.hecha && t.detalle === SEG_TAREA) t.hecha = true; });
 
 /* empresas en seguimiento que hay que mover hoy (vencido, de hoy o sin próximo paso) */
