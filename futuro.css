@@ -287,3 +287,9 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 .gpp th:first-child,.gpp td:first-child{text-align:left;white-space:normal}
 .gpp th{color:var(--text-2);font-weight:600;font-size:12px}
 .gpp tfoot td{border-bottom:0;font-weight:600}
+/* Stock (7/12) */
+table.stock{width:100%;border-collapse:collapse;font-size:14px}
+table.stock th{color:var(--text-2);font-size:12px;text-align:left;padding:4px 6px}
+table.stock td{padding:4px 6px;border-top:1px solid var(--border)}
+table.stock input{width:84px}
+table.stock input.cero{border-color:var(--bad);color:var(--bad)}

@@ -584,6 +584,7 @@ function vCotizar(app, arg) {
     const r = calcular(C.items, C.desc), txt = textoCotizacion(e, C), wa = e.telefono && String(e.telefono).replace(/\D/g, '');
     descI.placeholder = 'auto: ' + r.auto + '%';
     res.replaceChildren(
+      typeof avisoStock === 'function' ? avisoStock(C.items) : null,
       h('div', { class: 'dato' }, h('span', {}, 'Unidades (piscinas + saunas)'), h('span', {}, r.unidades)),
       h('div', { class: 'dato' }, h('span', {}, 'Subtotal'), h('span', {}, pesos(r.bruto))),
       h('div', { class: 'dato' }, h('span', {}, 'Descuento'), h('span', {}, r.desc + '%' + (r.desc !== r.auto ? ' (manual; volumen daría ' + r.auto + '%)' : ''))),
@@ -725,7 +726,8 @@ function vMes(app, arg, pend) {
 function vMas(app) {
   const tc = h('input', { type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
   app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'),
-    h('label', {}, 'Tipo de cambio USD → pesos (para costo y ganancia de saunas)'), tc));
+    h('label', {}, 'Tipo de cambio USD → pesos (para el costo de los saunas; se actualiza solo cada día)'), tc));
+  if (typeof seccionStock === 'function') seccionStock(app);
   app.append(h('h2', {}, 'Asistente'), h('div', { class: 'card' }, h('p', {}, h('b', {}, CL().nombre), ' es el asistente fijo del CRM: audita todo lo que entra por WhatsApp, Instagram, Facebook, Mail y Mercado Libre, te avisa por Telegram qué es cada cosa (venta, pregunta, quiere comprar, reclamo o mensaje), qué hacer, y te deja una respuesta sugerida. No manda nada solo.')));
   if (window.Notification) {
     const est = h('small', {}, 'Estado: ' + ({ granted: 'activados', denied: 'bloqueados en el navegador', default: 'sin activar' }[Notification.permission] || ''));

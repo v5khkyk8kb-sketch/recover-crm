@@ -175,3 +175,46 @@ async function avisarEstadoVenta(v, antes) {
     toast('Le avisé a ' + e.nombre + ' que su pedido salió');
   } catch (err) { alert('No se mandó el aviso:\n' + err.message); }
 }
+
+/* Stock (7/12): se carga en Más → Stock; cada venta lo descuenta sola (base: ventas_stock) y avisa por Telegram al llegar al mínimo. */
+let STOCK = null;   // codigo → { stock, stock_min }
+async function cargarStock(forzar) {
+  if (STOCK && !forzar) return STOCK;
+  if (!db) return (STOCK = {});
+  const { data, error } = await db.from('productos').select('codigo,nombre,stock,stock_min').order('id');
+  if (error) throw new Error(/stock/.test(error.message) ? 'Falta correr db/conexiones/25-stock.sql' : error.message);
+  STOCK = Object.fromEntries((data || []).map(p => [p.codigo, p]));
+  return STOCK;
+}
+// aviso en Cotizar si se cotiza más de lo que hay
+function avisoStock(items) {
+  const caja = h('div');
+  const pintar = () => {
+    if (!STOCK) return;
+    const faltan = (items || []).filter(i => STOCK[i.c] && STOCK[i.c].stock != null && i.q > STOCK[i.c].stock).map(i => (PROD[i.c] || {}).n + ': ' + (STOCK[i.c].stock > 0 ? 'hay ' + STOCK[i.c].stock : 'sin stock'));
+    caja.replaceChildren(faltan.length ? h('div', { class: 'banner warn' }, ico('ban', 18), h('div', {}, 'Stock: ' + faltan.join(' · '))) : '');
+  };
+  if (STOCK) pintar(); else cargarStock().then(pintar).catch(() => {});
+  return caja;
+}
+function seccionStock(app) {
+  if (!db) return;
+  const zona = h('div', { class: 'card' }, esqueleto(2));
+  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Cargá cuántas unidades hay. Cada venta (del CRM o de Mercado Libre) las descuenta sola, una venta cancelada las devuelve, y cuando llega al mínimo te avisa por Telegram. Vacío = ese producto no se controla.'), zona);
+  cargarStock(true).then(st => {
+    if (!document.body.contains(zona)) return;
+    zona.replaceChildren(h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Producto', 'Hay', 'Avisar con'].map(t => h('th', {}, t)))),
+      h('tbody', {}, Object.values(st).map(p => {
+        const guardarCampo = async (campo, el) => {
+          const v = el.value.trim() === '' ? null : Math.max(0, Math.round(+el.value));
+          if (campo === 'stock_min' && v == null) return;
+          const { error } = await db.from('productos').update({ [campo]: v }).eq('codigo', p.codigo);
+          if (error) return toast('No se guardó: ' + error.message);
+          p[campo] = v; el.classList.toggle('cero', campo === 'stock' && v != null && v <= p.stock_min); toast('Stock guardado');
+        };
+        const iS = h('input', { type: 'number', min: 0, inputmode: 'numeric', placeholder: '—', value: p.stock ?? '', 'aria-label': 'Unidades de ' + p.nombre, class: p.stock != null && p.stock <= p.stock_min ? 'cero' : '', onchange: ev => guardarCampo('stock', ev.target) });
+        const iM = h('input', { type: 'number', min: 0, inputmode: 'numeric', value: p.stock_min ?? 1, 'aria-label': 'Mínimo de ' + p.nombre, onchange: ev => guardarCampo('stock_min', ev.target) });
+        return h('tr', {}, h('td', {}, p.nombre), h('td', {}, iS), h('td', {}, iM));
+      }))));
+  }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}
