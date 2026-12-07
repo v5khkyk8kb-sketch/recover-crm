@@ -94,13 +94,19 @@ async function mandarCotizacionWA(e, C, r, boton) {
     boton.textContent = 'Enviando…';
     const j = await llamarWA({ empresa_id: e.id, texto: pie, documento: doc });
     if (!j.ok) {
-      if (j.codigo === 'fuera_de_ventana') {   // WhatsApp no deja mandar documentos fuera de las 24 h: se manda desde tu WhatsApp
-        const wa = e.telefono && String(e.telefono).replace(/\D/g, '');
-        if (wa && confirm('Pasaron más de 24 h desde su último mensaje: WhatsApp Business no deja mandar el PDF desde el CRM.\n\n¿Te abro tu WhatsApp con el texto y el link del PDF para mandarlo vos?')) {
-          window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(pie + '\n\n' + doc.link), '_blank', 'noopener');
-          registrarCotizacion(e, C, r); nota(e.id, 'whatsapp', 'out', '[PDF presupuesto, desde tu WhatsApp] ' + doc.link);
-          toast('Cotización guardada'); location.hash = '#/empresa/' + e.id;
-        } else if (!wa) { await navigator.clipboard.writeText(doc.link).catch(() => {}); alert('Fuera de las 24 h y sin teléfono para abrir WhatsApp. Te copié el link del PDF:\n' + doc.link); }
+      if (j.codigo === 'fuera_de_ventana') {   // WhatsApp no deja mandar documentos fuera de las 24 h: se reabre la charla con una plantilla, todo desde acá
+        registrarCotizacion(e, C, r);
+        await navigator.clipboard.writeText(doc.link).catch(() => {});
+        if (!confirm('Pasaron más de 24 h desde el último mensaje de ' + e.nombre + ': WhatsApp no deja mandarle el PDF todavía.\n\nLa cotización quedó guardada y te copié el link del PDF.\n\n¿Le mandás una plantilla aprobada para retomar la conversación? Cuando conteste, le mandás el PDF desde acá.')) { toast('Cotización guardada'); location.hash = '#/empresa/' + e.id; return; }
+        const p = await dialogoPlantillaWA(e); if (!p) { toast('Cotización guardada'); location.hash = '#/empresa/' + e.id; return; }
+        boton.textContent = 'Enviando plantilla…';
+        const jp = await llamarWA({ empresa_id: e.id, plantilla: { nombre: p.nombre, idioma: p.idioma, variables: p.variables, texto: p.texto } });
+        if (!jp.ok) throw new Error(jp.error || 'WhatsApp no aceptó la plantilla');
+        const fp = jp.fila || {};
+        if (!fp.id || !S.mensajes.some(m => String(m.id) === String(fp.id)))
+          agregarEnviado({ id: fp.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: fp.fecha || ahora(), resumen: fp.resumen || p.texto.slice(0, 300), externo_id: fp.externo_id || null }, jp.aviso);
+        cambiar(e.id, { ultimo_contacto: ahora() });
+        toast('Plantilla enviada. Cuando conteste, mandale el PDF.'); location.hash = '#/empresa/' + e.id;
         return;
       }
       throw new Error(j.error || 'WhatsApp no aceptó el PDF');

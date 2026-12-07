@@ -391,10 +391,32 @@ function segmentosUI() {
 }
 
 /* ---- ficha ---- */
+/* Llamar: no abre ninguna app (decisión 7/12). Muestra el número para copiarlo y deja anotar la llamada ahí mismo. */
+function panelLlamada(e) {
+  const lugar = document.getElementById('escribir-ficha'); if (!lugar) return;
+  if (lugar.dataset.modo === 'llamada' && lugar.firstChild) { lugar.dataset.modo = ''; return lugar.replaceChildren(); }
+  lugar.dataset.modo = 'llamada';
+  const nums = [e.telefono, ...(e.telefonos_extra || [])].filter(Boolean), nota1 = h('textarea', { rows: 3, placeholder: '¿Qué hablaron? (queda en el historial)' });
+  const copiar = n => navigator.clipboard ? navigator.clipboard.writeText(String(n)).then(() => toast('Número copiado'), () => toast('No pude copiar')) : toast(n);
+  lugar.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Llamar a ' + e.nombre),
+    ...nums.map(n => h('div', { class: 'row' }, h('b', { class: 'sp tel-num' }, n), h('button', { class: 'sec', type: 'button', onclick: () => copiar(n) }, 'Copiar número'))),
+    nota1, h('button', { type: 'button', onclick: () => { const t = nota1.value.trim(); if (!t) { toast('Escribí qué hablaron'); return nota1.focus(); }
+      nota(e.id, 'telefono', 'interno', 'Llamada: ' + t); cambiar(e.id, { ultimo_contacto: ahora() }); toast('Llamada anotada'); lugar.dataset.modo = ''; ruta(); } }, ico('check', 18), ' Anotar llamada')));
+  lugar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+/* Mapa embebido en la ficha (sin abrir Google Maps aparte). */
+function verMapa(e, boton) {
+  const fila = boton.closest('.dato'), prev = fila.nextElementSibling;
+  if (prev && prev.classList.contains('mapa-ficha')) { prev.remove(); boton.textContent = 'Ver mapa acá'; return; }
+  const q = [e.direccion, e.localidad, e.departamento, 'Uruguay'].filter(Boolean).join(', ') || e.nombre;
+  fila.after(h('div', { class: 'mapa-ficha' }, h('iframe', { title: 'Mapa de ' + e.nombre, loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', src: 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=15&output=embed' })));
+  boton.textContent = 'Ocultar mapa';
+}
 /* Ficha → "Escribir": el mismo bloque de envío de la Bandeja (WhatsApp, Instagram, Facebook, Mercado Libre o mail), ahí mismo. */
 function escribirDesdeFicha(e) {
   const lugar = document.getElementById('escribir-ficha'); if (!lugar) return;
-  if (lugar.firstChild) return lugar.replaceChildren();   // segundo toque: cerrar
+  if (lugar.firstChild && lugar.dataset.modo !== 'llamada') return lugar.replaceChildren();   // segundo toque: cerrar
+  lugar.dataset.modo = 'escribir';
   const hl = typeof hilos === 'function' && hilos().find(x => x.e.id === e.id), ta = h('textarea', { rows: 4, placeholder: 'Escribí el mensaje…' });
   lugar.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Escribir a ' + e.nombre), bloqueEnvio(e, ta, hl && hl.ult && hl.ult.canal, null, botonIA(e, ta))));
   ta.focus(); lugar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -408,9 +430,8 @@ function vEmpresa(app, id) {
   if ((e.etiquetas || []).includes('revisar-motivo')) app.append(h('div', { class: 'banner warn' }, 'Está en no-contactar sin motivo: ¿cliente cerrado o dijo que no? Corregilo abajo.'));
   const tel = e.telefono, wa = tel && String(tel).replace(/\D/g, '');
   const acciones = h('div', { class: 'row' },
-    tel && h('a', { class: 'btn sec', href: 'tel:' + tel }, ico('phone', 18), ' Llamar'),
+    tel && h('button', { class: 'sec', onclick: () => panelLlamada(e) }, ico('phone', 18), ' Llamar'),
     !e.no_contactar && window.bloqueEnvio && h('button', { onclick: () => escribirDesdeFicha(e) }, ico('message', 18), ' Escribir'),
-    e.instagram && !e.no_contactar && h('a', { class: 'btn sec', title: 'Ver el perfil en Instagram', href: 'https://instagram.com/' + encodeURIComponent(String(e.instagram).replace(/^@/, '')), target: '_blank', rel: 'noopener' }, 'Perfil @' + e.instagram),
     !e.no_contactar && window.toggleSeguimiento && h('button', { class: (e.etiquetas || []).includes('seguimiento') ? '' : 'sec', onclick: () => toggleSeguimiento(e) }, ico('star', 18), (e.etiquetas || []).includes('seguimiento') ? ' En seguimiento especial' : ' Seguimiento especial'),
     !e.no_contactar && window.hacerEmbajador && h('button', { class: (e.etiquetas || []).includes('embajador') ? '' : 'sec', onclick: () => hacerEmbajador(e, (e.etiquetas || []).includes('embajador')) }, ico('heart', 18), (e.etiquetas || []).includes('embajador') ? ' Es embajador (quitar)' : ' Hacer embajador'));
   app.append(h('div', { class: 'card' }, acciones, e.no_contactar && h('small', {}, 'Botones de mensaje ocultos por la marca No contactar.')));
@@ -420,7 +441,7 @@ function vEmpresa(app, id) {
   app.append(h('div', { class: 'card' }, dato('Rubro', e.rubro), dato('Lugar', lugar(e)), dato('Dirección', e.direccion), dato('Teléfono', [e.telefono, ...(e.telefonos_extra || [])].filter(Boolean).join(' · ')),
     dato('Instagram', e.instagram && '@' + e.instagram), dato('Mail', [e.email, ...(e.emails_extra || [])].filter(Boolean).join(' · ')), dato('Web', e.web),
     dato('Primer contacto', fmtF(e.primer_contacto)), dato('Último contacto', fmtF(e.ultimo_contacto)), dato('Canales usados', (e.canales_usados || []).join(', ')),
-    dato('Origen', (e.origen || []).join(', ')), /^https?:\/\//i.test(e.google_maps || '') && h('div', { class: 'dato' }, h('span', {}, 'Mapa'), h('a', { href: e.google_maps, target: '_blank', rel: 'noopener' }, 'Abrir')),
+    dato('Origen', (e.origen || []).join(', ')), (e.direccion || e.localidad || /^https?:\/\//i.test(e.google_maps || '')) && h('div', { class: 'dato' }, h('span', {}, 'Mapa'), h('button', { class: 'sec', type: 'button', onclick: ev => verMapa(e, ev.currentTarget) }, 'Ver mapa acá')),
     dato('Otras sedes / nombres', (e.nombres_fusionados || []).slice(0, 8).join(' · '))));
 
   // etapa
@@ -501,7 +522,7 @@ function lineaTiempo(e) {
   return caja;
 }
 function descargarPdfCot(e, c) {   // el PDF real, armado acá mismo (sin ventana emergente ni internet)
-  if (typeof pdfCotizacion !== 'function') return imprimir(e, c);
+  if (typeof pdfCotizacion !== 'function') return toast('No se cargó el generador de PDF: recargá la página');
   const nombre = 'Presupuesto-Recover-' + String(e.nombre || 'cliente').normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.pdf';
   const url = URL.createObjectURL(pdfCotizacion(e, c)), a = h('a', { href: url, download: nombre });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -542,18 +563,6 @@ function textoCotizacion(e, c) {
     c.nota || null, '', '¿Te lo confirmo así?'].filter(x => x !== null).join('\n');
 }
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-function imprimir(e, c) {
-  const r = calcular(c.items, c.desc), w = window.open('', '_blank'); if (!w) return toast('Permití las ventanas emergentes para el PDF');
-  const fila = l => `<tr><td>${esc(l.q)}</td><td>${esc(l.prod.n)}</td><td>${pesos(l.prod.p)}</td><td>${pesos(l.sub)}</td></tr>`;
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>Presupuesto Recover - ${esc(e.nombre)}</title>
-<style>body{font:14px system-ui,sans-serif;margin:40px;color:#14212b}h1{color:#0b3a5b;margin:0}table{width:100%;border-collapse:collapse;margin:20px 0}td,th{border-bottom:1px solid #dbe4ec;padding:8px;text-align:left}.t{font-size:18px;font-weight:700}small{color:#64748b}</style>
-<h1>Recover</h1><small>Ice baths y saunas para recuperación</small><h2>Presupuesto</h2>
-<p><b>${esc(e.nombre)}</b><br>${fmtF(c.fecha)}</p><table><tr><th>Cant.</th><th>Producto</th><th>Precio</th><th>Subtotal</th></tr>${r.lineas.map(fila).join('')}</table>
-${r.desc ? `<p>Subtotal: ${pesos(r.bruto)}<br>Descuento por volumen (${r.desc}%): -${pesos(r.bruto - r.total)}</p>` : ''}
-<p class="t">Total: ${pesos(r.total)}</p><p>${c.entrega ? 'Entrega: ' + esc(c.entrega) + '<br>' : ''}${c.pago ? 'Pago: ' + esc(c.pago) : ''}</p>${c.nota ? `<p>${esc(c.nota)}</p>` : ''}
-<small>Precios en pesos uruguayos. Presupuesto válido por 7 días, sujeto a stock.</small><script>print()<\/script>`);
-  w.document.close();
-}
 function vCotizar(app, arg) {
   const [id, qs] = (arg || '').split('?'), e = POR_ID.get(+id);
   if (!e) return app.append(vacio('No encontré esa empresa.', 'search', irA('#/contactos', 'Buscar en Contactos', false)));
@@ -582,8 +591,7 @@ function vCotizar(app, arg) {
       h('pre', {}, txt),
       h('div', { class: 'row' },
         h('button', { class: 'sec', onclick: async () => { try { await navigator.clipboard.writeText(txt); toast('Copiado'); } catch (_) { toast('No pude copiar'); } } }, 'Copiar texto'),
-        wa && !e.no_contactar && !e.sin_whatsapp && !(db && hayWA(e)) && h('a', { class: 'btn sec', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + wa + '?text=' + encodeURIComponent(txt) }, 'Texto por mi WhatsApp'),   // con WhatsApp conectado se usa "Mandar PDF por WhatsApp" (directo)
-        h('button', { class: 'sec', onclick: () => imprimir(e, { ...C, fecha: hoy() }) }, 'Imprimir'),
+        h('button', { class: 'sec', onclick: () => { if (!r.lineas.length) return toast('Agregá al menos un producto'); descargarPdfCot(e, { ...C, fecha: hoy() }); } }, ico('download', 16), ' Descargar PDF'),
         db && !e.no_contactar && h('button', { class: 'sec', onclick: ev => copiarLinkCotizacion(e, C, r, ev.currentTarget) }, 'Copiar link del PDF')),
       db && typeof hayWA === 'function' && hayWA(e) && !e.no_contactar && !e.sin_whatsapp && h('div', { class: 'row' },
         h('button', { class: 'ok', onclick: ev => mandarCotizacionWA(e, C, r, ev.currentTarget) }, ico('message', 18), ' Mandar PDF por WhatsApp')),
