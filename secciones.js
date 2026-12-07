@@ -10,7 +10,8 @@ const EN_VIVO = {}; // ningún canal está conectado en vivo todavía
 const CL = () => (S.claudio = S.claudio || { nombre: 'Claudio', res: {}, prio: {} });
 const todosMsgs = () => (seed.mensajes || []).concat(S.mensajes || []);
 const ENTRANTE = /respondi|pidi[óo]|dijo|contest|^["“']|me pas|lo pas[óo] a|escribi[óo]/i;
-const dirEf = m => m.direccion === 'in' ? 'in' : m.direccion === 'interno' ? 'int' : !m.externo_id && ENTRANTE.test(m.resumen || '') ? 'in' : 'out';   // lo enviado por el CRM/sync (con externo_id) es texto real nuestro: no se infiere
+const NUESTRO = /^(Mandado:|\[)/;   // "Mandado: …" (registrado desde el CRM) y "[PDF…]" son textos nuestros aunque digan "me pasás" o "contestá"
+const dirEf = m => m.direccion === 'in' ? 'in' : m.direccion === 'interno' ? 'int' : !m.externo_id && !/^n\d/.test(String(m.id)) && !NUESTRO.test(m.resumen || '') && ENTRANTE.test(m.resumen || '') ? 'in' : 'out';   // lo enviado por el CRM/sync (con externo_id) es texto real nuestro: no se infiere
 // "pidió catálogo -> catálogo enviado": ya se le respondió, no cuenta como pendiente (salvo que diga PENDIENTE)
 const atendido = m => /->.*(enviad|ofrec[ií]|pregunt[eé]|ped[ií]|dije|recontactar)/i.test(m.resumen || '') && !/PENDIENTE/.test(m.resumen || '');
 const infer = m => m.direccion === 'out' && dirEf(m) === 'in';
@@ -36,7 +37,7 @@ function resolverHilo(id, siguiente) {
   if (hl.ultDir !== 'in') return toast('Esta conversación no espera respuesta');
   const l = listaHilos.actual || [], i = l.findIndex(x => x.e.id === id), prox = siguiente && (l.slice(i + 1).find(x => x.ultDir === 'in') || null);
   resolver(claveHilo(id, hl.ult), 'hecho');
-  avisos().filter(a => a.emp === id && a.tipo !== 'Tarea vencida').forEach(a => resolver(a.key, 'hecho'));   // y su aviso en Claudio
+  avisos().filter(a => a.emp === id && a.key.startsWith('resp:')).forEach(a => resolver(a.key, 'hecho'));   // y su aviso de "respondió" en Claudio (nunca el de Falta pago ni un seguimiento)
   toast('Marcada como resuelta');
   location.hash = prox ? '#/hilo/' + prox.e.id : '#/bandeja';
   if (!prox) ruta();
@@ -152,12 +153,12 @@ function canalPara(e, pref) {
   if (e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp) return 'whatsapp';
   if (e.instagram) return 'instagram'; if (e.email) return 'mail'; return e.telefono ? 'whatsapp' : 'instagram';
 }
-function abrirCanal(e, canal, texto) {
+function abrirCanal(e, canal, texto, asunto) {
   if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
   const t = textoSinRaya(texto || '');
   if (canal === 'whatsapp' && e.telefono) return window.open('https://wa.me/' + soloDigitos(e.telefono) + '?text=' + encodeURIComponent(t), '_blank', 'noopener');
   if (canal === 'instagram' && e.instagram) { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en el chat'); return window.open('https://ig.me/m/' + encodeURIComponent(String(e.instagram).replace(/^@/, '')), '_blank', 'noopener'); }
-  if (canal === 'mail' && e.email) return window.open('mailto:' + String(e.email).split(/[?&\s]/)[0] + '?subject=' + encodeURIComponent('Recover') + '&body=' + encodeURIComponent(t));
+  if (canal === 'mail' && e.email) return window.open('mailto:' + String(e.email).split(/[?&\s]/)[0] + '?subject=' + encodeURIComponent(asunto || 'Recover') + '&body=' + encodeURIComponent(t));
   if (canal === 'mercadolibre') { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en la respuesta de Mercado Libre'); return window.open('https://www.mercadolibre.com.uy/preguntas/vendedor', '_blank', 'noopener'); }
   if (canal === 'facebook') { navigator.clipboard && navigator.clipboard.writeText(t).catch(() => {}); toast('Texto copiado: pegalo en la bandeja de Facebook'); return window.open('https://business.facebook.com/latest/inbox/all', '_blank', 'noopener'); }
   toast('Esta empresa no tiene ' + (CANALES[canal] || [canal])[0] + ' cargado');
@@ -457,7 +458,8 @@ async function mandarMail(e, asunto, texto) {
   const ins = await db.from('mensajes').insert(fila).select('id').single();
   const loc = { id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mail', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id };
   if (!ins.data) VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba (lo trajo la sincronización) o no se pudo anotar: no subir copia
-  S.mensajes.push(loc); cambiar(e.id, { ultimo_contacto: ahora() });
+  if (!S.mensajes.some(m => String(m.id) === String(loc.id))) S.mensajes.push(loc);   // la sincronización en vivo pudo traerlo antes
+  cambiar(e.id, { ultimo_contacto: ahora() });
 }
 async function enviarMail(e, ta, key, boton) {
   const texto = ta.value.trim(); if (!texto) return toast('Escribí el mail primero');
@@ -503,7 +505,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
     }
     if (!ta.value.trim()) return toast('Escribí la respuesta primero');
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
-    abrirCanal(e, canal.value, ta.value); if (!hay) return;
+    abrirCanal(e, canal.value, ta.value, ta._asunto && ta._asunto()); if (!hay) return;
     conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status' }, h('div', {}, 'Se abrió ' + CANALES[canal.value][0] + ' con tu respuesta. ¿Ya la mandaste?'),
       h('div', { class: 'row' }, h('button', { class: 'ok', type: 'button', onclick: () => { registrarEnvio(e, canal.value, ta.value, key); ta._despues && ta._despues(); ruta(); } }, [ico('check', 18), ' Sí, ya la mandé']),
         h('button', { class: 'sec', type: 'button', onclick: () => conf.replaceChildren() }, 'Todavía no'))));
@@ -600,7 +602,7 @@ function vHilo(app, id) {
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
   if (hl && hl.ultDir === 'in' && !blq) der.append(h('div', { class: 'row' }, h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto (no necesita respuesta)')));
   requestAnimationFrame(() => { const s = $('.izq .hilo.sel'); s && s.scrollIntoView({ block: 'nearest' }); });
-  const av = avisos().find(a => a.emp === e.id && a.tipo !== 'Tarea vencida');
+  const avs = avisos().filter(a => a.emp === e.id && a.tipo !== 'Tarea vencida' && a.tipo !== 'Pago'), av = avs.find(a => a.key.startsWith('resp:')) || avs[0];   // el cobro se resuelve en Claudio/Ventas, no al contestar
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
   const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));

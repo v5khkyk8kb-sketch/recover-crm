@@ -76,7 +76,7 @@ function tarjetaImportar(zona) {
     const filas = parseCSV(await f.text());
     if (!filas.length) return toast('No encontré filas: el CSV necesita una fila de títulos (nombre, telefono, instagram, email…)');
     if (filas.length > 2000) return toast('Máximo 2.000 filas por importación');
-    vistaPreviaImport(zona, analizarImport(filas, EMP), f.name);
+    vistaPreviaImport(zona, analizarImport(filas, [...POR_ID.values()]), f.name);
   } });
   zona.replaceChildren(h('div', { class: 'card' }, h('b', {}, 'Importar leads nuevos (CSV)'),
     h('small', {}, 'Columnas reconocidas: nombre (obligatoria), rubro, departamento, localidad, direccion, telefono, instagram, email, web, maps, prioridad. Antes de guardar te muestro cuántos son nuevos y cuáles ya existen. Los que ya están en el CRM, incluso los de No contactar, no se agregan.'), entrada));

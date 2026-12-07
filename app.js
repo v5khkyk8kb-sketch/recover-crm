@@ -89,7 +89,7 @@ function agregarEnviado(m, aviso) {
   if (/duplicate|23505|unique/i.test(aviso || '')) VISTO.mensajes.set(String(m.id), JSON.stringify(aFila('mensajes', m)));
   S.mensajes.push(m);
 }
-const aFila = (t, o) => { const r = {}; for (const c of COLS[t]) { let v = c === 'descuento' ? o.desc : o[c]; r[c] = v === '' ? null : v ?? null; } if (t === 'tareas') { r.auto = !!o.auto; if (o.hecha) r.hecha_en = o.hecha_en = o.hecha_en || new Date().toISOString(); } return r; };
+const aFila = (t, o) => { const r = {}; for (const c of COLS[t]) { let v = c === 'descuento' ? o.desc : o[c]; r[c] = v === '' ? null : v ?? null; } if (t === 'tareas') { r.auto = !!o.auto; if (o.hecha) r.hecha_en = o.hecha_en = o.hecha_en || (o._sinFecha ? null : new Date().toISOString()); } return r; };
 let sincronizando = Promise.resolve();
 function sincronizar() {
   sincronizando = sincronizando.then(async () => {
@@ -148,7 +148,7 @@ async function cargarDesdeBase() {
     informe: 'Datos desde Supabase. El informe de la migración está en crm/migracion/salida/informe.md.' };
   let loc = {}; try { loc = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
   S = { patch: {}, nuevas: [], auditoria: [], filtros: loc.filtros || {}, segmentos: loc.segmentos || [], claudio: claudioDesdeBase(claudioFilas, config, loc.claudio), sinAsignar: sinAsignar,
-    tareas: tareas.map(t => ({ ...t, hora: t.hora && t.hora.slice(0, 5) })), mensajes: mensajes.map(m => ({ ...m, fecha: fecha(m.fecha) })),
+    tareas: tareas.map(t => ({ ...t, hora: t.hora && t.hora.slice(0, 5), _sinFecha: !!t.hecha && !t.hecha_en })), mensajes: mensajes.map(m => ({ ...m, fecha: fecha(m.fecha) })),
     cotizaciones: cotizaciones.map(c => ({ ...c, desc: +c.descuento, total: +c.total })), ventas: ventas.map(v => ({ ...v, total: +v.total, costo: v.costo == null ? null : +v.costo, ganancia: v.ganancia == null ? null : +v.ganancia })),
     config: { tc: (config.find(c => c.clave === 'tc') || {}).valor ?? null } };
   for (const t of Object.keys(COLS)) S[t].forEach(o => VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o))));
