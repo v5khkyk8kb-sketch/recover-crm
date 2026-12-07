@@ -92,11 +92,44 @@ function abrirPaleta() {
   document.addEventListener('keydown', teclas, true); velo.addEventListener('click', cerrar); entrada.addEventListener('input', () => { sel = 0; pintar(); });
   pintar(); entrada.focus();
 }
+/* Atajos de teclado (compu). Fuera de un campo de texto: ? muestra la lista. */
+const IR_A = { h: ['hoy', 'Hoy'], c: ['claudio', 'Claudio'], b: ['bandeja', 'Bandeja'], m: ['mails', 'Mails'], o: ['contactos', 'Contactos'], p: ['pipeline', 'Pipeline'], t: ['tareas', 'Agenda y tareas'], v: ['ventas', 'Ventas'] };
+const ATAJOS = [['Bandeja', [['j', 'Conversación siguiente'], ['k', 'Conversación anterior'], ['e', 'Marcar resuelta (no necesita respuesta) y pasar a la siguiente sin responder'], ['r', 'Escribir la respuesta'], ['Cmd/Ctrl + Enter', 'Enviar']]],
+  ['Ir a', Object.entries(IR_A).map(([k, [, n]]) => ['g ' + k, n])],
+  ['General', [['/', 'Buscar cliente o sección (también Cmd/Ctrl + K)'], ['?', 'Ver estos atajos'], ['Esc', 'Cerrar']]]];
+let ayudaAbierta = false, esperaG = 0;
+function ayudaAtajos() {
+  if (ayudaAbierta) return; ayudaAbierta = true;
+  const previo = document.activeElement, velo = h('div', { class: 'pal-velo' });
+  const caja = h('div', { class: 'pal atajos', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Atajos de teclado', tabindex: '-1' }, h('h3', {}, 'Atajos de teclado'),
+    ATAJOS.map(([t, l]) => h('div', {}, h('small', {}, t), h('dl', {}, l.flatMap(([k, d]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, d)])))),
+    h('button', { class: 'sec', onclick: () => cerrar() }, 'Cerrar'));
+  const cont = h('div', { class: 'pal-cont' }, velo, caja); document.body.append(cont);
+  const cerrar = () => { cont.remove(); ayudaAbierta = false; document.removeEventListener('keydown', esc, true); previo && previo.focus && previo.focus(); };
+  const esc = ev => { if (ev.key === 'Escape' || ev.key === '?') { ev.preventDefault(); ev.stopPropagation(); cerrar(); } };
+  document.addEventListener('keydown', esc, true); velo.addEventListener('click', cerrar); caja.focus();
+}
+function moverHilo(paso) {
+  const [, v, arg] = location.hash.split('/'); if (v !== 'bandeja' && v !== 'hilo') return false;
+  const l = (typeof listaHilos !== 'undefined' && listaHilos.actual) || []; if (!l.length) return true;
+  const i = l.findIndex(x => x.e.id === +arg), j = i < 0 ? 0 : Math.min(Math.max(i + paso, 0), l.length - 1);
+  if (j !== i) location.hash = '#/hilo/' + l[j].e.id;
+  return true;
+}
 document.addEventListener('keydown', ev => {
-  const enCampo = /input|textarea|select/i.test((ev.target || {}).tagName || '');
-  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); abrirPaleta(); }
-  else if (ev.key === '/' && !enCampo && !paletaAbierta) { ev.preventDefault(); abrirPaleta(); }
-  else if (ev.key === 'Escape' && typeof cerrarMenu === 'function') cerrarMenu();
+  const enCampo = /input|textarea|select/i.test((ev.target || {}).tagName || '') || (ev.target && ev.target.isContentEditable);
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === 'k') { ev.preventDefault(); abrirPaleta(); return; }
+  if (ev.key === 'Escape') { if (typeof cerrarMenu === 'function') cerrarMenu(); return; }
+  if (enCampo || paletaAbierta || ayudaAbierta || ev.metaKey || ev.ctrlKey || ev.altKey || ev.isComposing || document.querySelector('.modal-wa, .pal-cont')) return;
+  const k = ev.key, [, v, arg] = location.hash.split('/');
+  if (esperaG && Date.now() - esperaG < 1500) { esperaG = 0; const d = IR_A[k.toLowerCase()]; if (d) { ev.preventDefault(); location.hash = '#/' + d[0]; } return; }
+  esperaG = 0;
+  if (k === '/') { ev.preventDefault(); abrirPaleta(); }
+  else if (k === '?') { ev.preventDefault(); ayudaAtajos(); }
+  else if (k === 'g') esperaG = Date.now();
+  else if (k === 'j' || k === 'k') { if (moverHilo(k === 'j' ? 1 : -1)) ev.preventDefault(); }
+  else if (k === 'e' && v === 'hilo' && typeof resolverHilo === 'function') { ev.preventDefault(); resolverHilo(+arg, true); }
+  else if (k === 'r' && v === 'hilo') { const ta = document.querySelector('.der textarea:not([disabled])'); if (ta) { ev.preventDefault(); ta.focus(); ta.scrollIntoView({ block: 'center' }); } }
 });
 
 /* app instalable: registra el service worker solo en https o localhost */

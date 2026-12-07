@@ -228,3 +228,13 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .lt-item.etapa .lt-cont{padding:6px 12px}
 .lt-item.cot .lt-ico{background:var(--warn-soft);color:var(--warn)}
 .lt-item.venta .lt-ico,.lt-item.tarea .lt-ico{background:var(--ok-soft,var(--surface-2));color:var(--ok,var(--text))}
+
+/* Atajos de teclado (mejora 10) */
+.pal.atajos{padding:18px 20px;max-height:80vh;overflow:auto}
+.pal.atajos h3{margin:0 0 8px}
+.pal.atajos small{display:block;margin:12px 0 4px;color:var(--text-2);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.pal.atajos dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0;align-items:center}
+.pal.atajos dd{margin:0;font-size:14px}
+.pal.atajos > button{margin-top:16px;width:100%}
+kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;border-radius:6px;border:1px solid var(--border);border-bottom-width:2px;background:var(--surface-2);color:var(--text);white-space:nowrap}
+@media (hover:none){.pista-atajos{display:none}}

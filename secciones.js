@@ -25,8 +25,21 @@ function hilos() {
     const e = POR_ID.get(id); if (!e) return null;
     l.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
     const reales = l.filter(m => m.canal !== 'nota'), u = reales[0] || l[0];
-    return { e, msgs: l, ult: u, ultDir: dirEf(u) === 'in' && atendido(u) ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
+    const res = CL().res[claveHilo(id, u)];   // "Resuelto" en la Bandeja: vale hasta que el cliente escriba de nuevo
+    return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && atendido(u)) || (res && res.est === 'hecho') ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
   }).filter(Boolean).sort((a, b) => (b.ult.fecha || '').localeCompare(a.ult.fecha || ''));
+}
+const claveHilo = (id, u) => 'hilo:' + id + ':' + String((u && u.fecha) || '').slice(0, 16);
+// Bandeja → "Resuelto": no necesita respuesta (un "gracias", un ok). Si vuelve a escribir, reaparece como sin responder.
+function resolverHilo(id, siguiente) {
+  const hl = hilos().find(x => x.e.id === id); if (!hl) return;
+  if (hl.ultDir !== 'in') return toast('Esta conversación no espera respuesta');
+  const l = listaHilos.actual || [], i = l.findIndex(x => x.e.id === id), prox = siguiente && (l.slice(i + 1).find(x => x.ultDir === 'in') || null);
+  resolver(claveHilo(id, hl.ult), 'hecho');
+  avisos().filter(a => a.emp === id && a.tipo !== 'Tarea vencida').forEach(a => resolver(a.key, 'hecho'));   // y su aviso en Claudio
+  toast('Marcada como resuelta');
+  location.hash = prox ? '#/hilo/' + prox.e.id : '#/bandeja';
+  if (!prox) ruta();
 }
 const atendible = e => e && !e.no_contactar && !(e.segmento_gabriel && !e.cliente);
 
@@ -556,8 +569,10 @@ function listaHilos(sel) {
     const l = todos.filter(x => (bandCanal === 'todos' || x.canales.includes(bandCanal)) && (!bandSolo || (x.ultDir === 'in' && atendible(x.e)))
       && (!qq || (x.e.nombre + ' ' + (x.e.instagram || '') + ' ' + (x.ult.resumen || '')).toLowerCase().includes(qq)));
     info.textContent = l.length + ' conversaciones';
+    listaHilos.actual = l;
     lista.replaceChildren();
     if (!l.length) lista.append(h('p', { class: 'vacio' }, 'Sin conversaciones con este filtro'));
+    const iSel = l.findIndex(x => x.e.id === sel); if (iSel >= bandPag * POR_PAG) bandPag = Math.ceil((iSel + 1) / POR_PAG);   // la abierta siempre visible (j/k)
     l.slice(0, bandPag * POR_PAG).forEach(x => lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
       h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre, esMXC(x.e) && h('span', { class: 'chip mxc' }, 'MXC')), h('small', {}, hace(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
       h('small', {}, x.canales.map(icCanal), ' ' + (x.ult.resumen || '').slice(0, 70)))));
@@ -583,6 +598,8 @@ function vHilo(app, id) {
   der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)),
     h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Ficha'), h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar')));
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
+  if (hl && hl.ultDir === 'in' && !blq) der.append(h('div', { class: 'row' }, h('button', { class: 'sec', title: 'Atajo: e', onclick: () => resolverHilo(e.id, true) }, ico('check', 18), ' Resuelto (no necesita respuesta)')));
+  requestAnimationFrame(() => { const s = $('.izq .hilo.sel'); s && s.scrollIntoView({ block: 'nearest' }); });
   const av = avisos().find(a => a.emp === e.id && a.tipo !== 'Tarea vencida');
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
