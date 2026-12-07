@@ -676,7 +676,7 @@ function vVentas(app, arg) {
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'));
   // lista con filtro por estado y buscador (de a 30)
   if (S.ventas.length) {
-    if (arg && SLUG_VENTA[arg] !== undefined) VENTAS_F.estado = SLUG_VENTA[arg];
+    VENTAS_F.estado = arg && SLUG_VENTA[arg] !== undefined ? SLUG_VENTA[arg] : '';   // el filtro vive en la dirección (#/ventas/falta): al volver a Ventas arranca en Todas
     const lista = h('div'), cuenta = h('small', { class: 'vacio' });
     let cuantas = 30;
     const pintar = () => {
@@ -691,7 +691,8 @@ function vVentas(app, arg) {
     const chips = h('div', { class: 'chips-filtro', role: 'group', 'aria-label': 'Filtrar por estado' }, ['', ...ESTADOS_VENTA].map(est => {
       const n = est ? S.ventas.filter(v => v.estado === est).length : S.ventas.length;
       return h('button', { type: 'button', class: 'chip' + (VENTAS_F.estado === est ? ' activo' : ''), 'aria-pressed': String(VENTAS_F.estado === est), onclick: ev => {
-        VENTAS_F.estado = est; chips.querySelectorAll('.chip').forEach(c => { c.classList.toggle('activo', c === ev.currentTarget); c.setAttribute('aria-pressed', String(c === ev.currentTarget)); }); cuantas = 30; pintar(); } }, (est || 'Todas') + ' ' + n);
+        VENTAS_F.estado = est; const slug = Object.keys(SLUG_VENTA).find(k => SLUG_VENTA[k] === est); history.replaceState(null, '', '#/ventas' + (est ? '/' + slug : '')); rutaPrevia = location.hash;
+        chips.querySelectorAll('.chip').forEach(c => { c.classList.toggle('activo', c === ev.currentTarget); c.setAttribute('aria-pressed', String(c === ev.currentTarget)); }); cuantas = 30; pintar(); } }, (est || 'Todas') + ' ' + n);
     }));
     const buscar = h('input', { type: 'search', placeholder: 'Buscar cliente, ciudad, teléfono o producto', 'aria-label': 'Buscar ventas', value: VENTAS_F.q, oninput: ev => { VENTAS_F.q = ev.target.value; cuantas = 30; clearTimeout(pintar.t); pintar.t = setTimeout(pintar, 150); } });
     app.append(h('h3', {}, 'Ventas'), chips, buscar, cuenta, lista); pintar();
