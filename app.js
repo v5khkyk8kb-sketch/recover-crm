@@ -325,15 +325,15 @@ function mapaTarea(e, boton) {
 function vHoy(app) {
   app.append(h('div', { class: 'saludo' }, h('h2', {}, saludo()), h('p', {}, fechaLarga())));
   const t = hoy(), pend = S.tareas.filter(x => !x.hecha).sort((a, b) => (a.vence || '9').localeCompare(b.vence || '9'));
-  const venc = pend.filter(x => x.vence && x.vence < t), deHoy = pend.filter(x => x.vence === t);
+  const venc = pend.filter(x => x.vence && x.vence < t), deHoy = pend.filter(x => x.vence === t).sort((a, b) => (a.hora || '99').localeCompare(b.hora || '99'));
   const resp = EMP.filter(e => e.etapa === 'Respondió' && !e.no_contactar);
   const nPend = EMP.filter(e => e.etapa === 'Catálogo enviado' || e.etapa === 'Oferta enviada').length;
   const vHoyL = S.ventas.filter(v => v.fecha === t && v.estado !== 'Cancelado');
-  const faltaPago = S.ventas.filter(v => v.estado === 'Falta pago').length;
+  const faltaPago = S.ventas.filter(v => v.estado === 'Falta pago').length, paraEnviar = S.ventas.filter(v => v.estado === 'Para enviar').length;
   app.append(h('div', { class: 'kpis' },
     kpi(venc.length, 'seguimientos vencidos', venc.length ? 'bad' : 'ok', '#/tareas'), kpi(deHoy.length, 'tareas de hoy', deHoy.length ? 'warn' : '', '#/tareas'),
     kpi(resp.length, 'respondieron (a atender)', resp.length ? 'warn' : '', '#/claudio'), kpi(nPend, 'con catálogo u oferta', '', '#/pipeline'),
-    kpi(vHoyL.length ? pesos(vHoyL.reduce((a, v) => a + v.total, 0)) : '0', 'ventas de hoy'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas')));
+    kpi(vHoyL.length ? pesos(vHoyL.reduce((a, v) => a + v.total, 0)) : '0', 'ventas de hoy'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
   if (window.franjaClaudio) app.append(franjaClaudio());
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
@@ -653,7 +653,8 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
   if (sinIr) return venta;
   location.hash = '#/ventas';
 }
-function vVentas(app) {
+const VENTAS_F = { estado: '', q: '' }, SLUG_VENTA = { todas: '', falta: 'Falta pago', enviar: 'Para enviar', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado' };
+function vVentas(app, arg) {
   if (db && typeof refrescarVentas === 'function') refrescarVentas();   // trae pagos de MP y comisiones aplicados por la base
   app.append(volver('#/mas', 'Más'), h('h2', {}, 'Ventas'));
   const mes = hoy().slice(0, 7), act = S.ventas.filter(v => v.estado !== 'Cancelado');
@@ -666,13 +667,35 @@ function vVentas(app) {
   if (typeof seccionGastos === 'function') { seccionGastos(app); seccionCanalesVenta(app); seccionPronostico(app); }
   app.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
-  S.ventas.slice().reverse().forEach(v => app.append(h('div', { class: 'card' },
+  const tarjetaVenta = v => h('div', { class: 'card' },
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
     typeof cobroVenta === 'function' ? cobroVenta(v) : null,
     h('div', { class: 'row' }, h('select', { onchange: ev => { const antes = v.estado; if (ev.target.value === 'Cancelado' && !confirm('¿Cancelar la venta de ' + v.cliente + ' por ' + pesos(v.total) + '? Vuelve el stock y deja de contar en los números.')) { ev.target.value = antes; return; } v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
       /^archivo:/.test(v.comprobante || '') ? null : h('input', { placeholder: 'Comprobante (nº o link)', 'aria-label': 'Comprobante', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
-    h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'))));
+    h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'));
+  // lista con filtro por estado y buscador (de a 30)
+  if (S.ventas.length) {
+    if (arg && SLUG_VENTA[arg] !== undefined) VENTAS_F.estado = SLUG_VENTA[arg];
+    const lista = h('div'), cuenta = h('small', { class: 'vacio' });
+    let cuantas = 30;
+    const pintar = () => {
+      const q = normNombre(VENTAS_F.q || '');
+      const l = S.ventas.filter(v => (!VENTAS_F.estado || v.estado === VENTAS_F.estado) && (!q || normNombre([v.cliente, v.ciudad, v.telefono, resumenItems(v.items)].join(' ')).includes(q)))
+        .sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')) || (+b.id || 0) - (+a.id || 0));
+      lista.replaceChildren(...l.slice(0, cuantas).map(tarjetaVenta),
+        l.length > cuantas ? h('button', { class: 'sec', type: 'button', onclick: () => { cuantas += 30; pintar(); } }, 'Ver más (' + (l.length - cuantas) + ')') : '');
+      if (!l.length) lista.append(vacio('No hay ventas con ese filtro.', 'search'));
+      cuenta.textContent = l.length + (l.length === 1 ? ' venta' : ' ventas') + (VENTAS_F.estado || q ? ' con este filtro' : '') + ' · ' + pesos(l.filter(v => v.estado !== 'Cancelado').reduce((a, v) => a + (+v.total || 0), 0));
+    };
+    const chips = h('div', { class: 'chips-filtro', role: 'group', 'aria-label': 'Filtrar por estado' }, ['', ...ESTADOS_VENTA].map(est => {
+      const n = est ? S.ventas.filter(v => v.estado === est).length : S.ventas.length;
+      return h('button', { type: 'button', class: 'chip' + (VENTAS_F.estado === est ? ' activo' : ''), 'aria-pressed': String(VENTAS_F.estado === est), onclick: ev => {
+        VENTAS_F.estado = est; chips.querySelectorAll('.chip').forEach(c => { c.classList.toggle('activo', c === ev.currentTarget); c.setAttribute('aria-pressed', String(c === ev.currentTarget)); }); cuantas = 30; pintar(); } }, (est || 'Todas') + ' ' + n);
+    }));
+    const buscar = h('input', { type: 'search', placeholder: 'Buscar cliente, ciudad, teléfono o producto', 'aria-label': 'Buscar ventas', value: VENTAS_F.q, oninput: ev => { VENTAS_F.q = ev.target.value; cuantas = 30; clearTimeout(pintar.t); pintar.t = setTimeout(pintar, 150); } });
+    app.append(h('h3', {}, 'Ventas'), chips, buscar, cuenta, lista); pintar();
+  }
   if (typeof seccionPagosMP === 'function') seccionPagosMP(app);
 }
 /* Mejora 8: lo vendido mes a mes (últimos 12) y el ticket promedio. Sin canceladas. */
