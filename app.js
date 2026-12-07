@@ -631,17 +631,19 @@ function vVentas(app) {
   const mes = hoy().slice(0, 7), act = S.ventas.filter(v => v.estado !== 'Cancelado');
   const delMes = act.filter(v => v.fecha.startsWith(mes)), gan = delMes.filter(v => v.ganancia != null);
   app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0)), 'vendido este mes'), kpi(delMes.length, 'ventas este mes'),
-    kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes' + (S.config.tc ? '' : ' (cargá el tipo de cambio)')),
+    kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes (ya descontadas comisiones)'),
     kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago')));
   app.append(graficoVentas(act));
   app.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   S.ventas.slice().reverse().forEach(v => app.append(h('div', { class: 'card' },
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
-    h('small', {}, resumenItems(v.items) + (v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
+    h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
+    typeof cobroVenta === 'function' ? cobroVenta(v) : null,
     h('div', { class: 'row' }, h('select', { onchange: ev => { v.estado = ev.target.value; guardar(); toast('Estado: ' + v.estado); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
       h('input', { placeholder: 'Comprobante (nº o link)', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'))));
+  if (typeof seccionPagosMP === 'function') seccionPagosMP(app);
 }
 /* Mejora 8: lo vendido mes a mes (últimos 12) y el ticket promedio. Sin canceladas. */
 function graficoVentas(act) {

@@ -276,3 +276,8 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 .dup-lado.sug{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset}
 .dup-lado > button{margin-top:6px}
 .card.dup.riesgo{border-left:3px solid var(--bad)}
+
+/* Cobros con Mercado Pago (7/12) */
+.cobro{margin:6px 0}
+.cobro code{font-family:var(--mono);font-size:12px;opacity:.85}
+.cobro .pagado{color:var(--ok);display:inline-flex;gap:4px;align-items:center;font-weight:600}

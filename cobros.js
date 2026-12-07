@@ -1,0 +1,93 @@
+/* Cobros (7/12): Mercado Pago dentro de Ventas.
+   - "Cobrar con Mercado Pago": crea el link de pago de ESA venta (función mercadopago) y lo manda por WhatsApp o lo copia.
+     Cuando el cliente paga, la venta pasa sola a "Para enviar" con la comisión descontada de la ganancia (y avisa por Telegram).
+   - "Pagos de Mercado Pago": lo que entró a la cuenta en los últimos 30 días; los que no vienen de un link se asignan a mano.
+   La ganancia la calcula la base: total − costo de los productos (dólar del día para saunas) − comisión de ML o MP. */
+let PAGOS_MP = null;
+const mpLlamar = async cuerpo => {
+  const r = await fetch(CFG.url + '/functions/v1/mercadopago', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify(cuerpo) });
+  return r.json().catch(() => ({ ok: false, error: 'Mercado Pago no respondió (' + r.status + ')' }));
+};
+const ultimoRecargo = () => { try { return localStorage.getItem('mp-recargo') || '0'; } catch (_) { return '0'; } };
+
+// línea de ganancia con su desglose
+function detalleGanancia(v) {
+  if (v.ganancia == null) return v.costo == null ? ' · ganancia: falta el costo de algún producto' : '';
+  return ' · ganancia ' + pesos(v.ganancia) + ' (costo ' + pesos(v.costo || 0) + (v.comision ? ', comisión ' + pesos(v.comision) : '') + ')';
+}
+
+// bloque de cobro de una venta (en la tarjeta de Ventas)
+function cobroVenta(v) {
+  const caja = h('div', { class: 'cobro' });
+  if (v.mp_pago_id) { caja.append(h('small', { class: 'pagado' }, ico('check', 16), ' Pagada por Mercado Pago' + (v.pagado_en ? ' el ' + fmtF(String(v.pagado_en).slice(0, 10)) : ''))); return caja; }
+  if (v.estado !== 'Falta pago' || typeof v.id !== 'number' || !db) return caja;
+  const e = POR_ID.get(v.empresa_id);
+  const mandar = async (link, boton) => {
+    const texto = 'Hola! Te paso el link para pagar con Mercado Pago (tarjeta o débito, hasta 12 cuotas): ' + link + '\nApenas se acredita te aviso y coordinamos la entrega 🙌';
+    if (!e || e.no_contactar || !hayWA(e)) { await navigator.clipboard.writeText(texto).catch(() => {}); return toast('Sin WhatsApp para este cliente: te copié el mensaje con el link'); }
+    boton.disabled = true;
+    try {
+      const j = await llamarWA({ empresa_id: e.id, texto });
+      if (!j.ok) { await navigator.clipboard.writeText(texto).catch(() => {}); throw new Error((j.codigo === 'fuera_de_ventana' ? 'Pasaron más de 24 h desde su último mensaje: WhatsApp no deja mandar texto libre. ' : (j.error || 'WhatsApp no aceptó el mensaje') + '. ') + 'Te copié el mensaje con el link.'); }
+      const f = j.fila || {};
+      if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
+      toast('Link de pago enviado por WhatsApp');
+    } catch (err) { alert(err.message); } finally { boton.disabled = false; }
+  };
+  const pintarLink = link => caja.replaceChildren(h('small', {}, 'Link de pago: ', h('code', {}, link.replace(/^https:\/\//, '').slice(0, 48) + '…')),
+    h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => navigator.clipboard.writeText(link).then(() => toast('Link copiado'), () => toast('No pude copiar')) }, 'Copiar link'),
+      e && !e.no_contactar && h('button', { type: 'button', onclick: ev => mandar(link, ev.currentTarget) }, ico('message', 18), ' Mandar por WhatsApp')));
+  if (v.mp_link) { pintarLink(v.mp_link); return caja; }
+  caja.append(h('button', { class: 'sec', type: 'button', onclick: async ev => {
+    const b = ev.currentTarget; if (b.disabled) return;
+    const rec = prompt('Recargo por Mercado Pago (%), sobre ' + pesos(v.total) + ':', ultimoRecargo()); if (rec === null) return;
+    const pct = Math.max(0, Math.min(30, +String(rec).replace(',', '.') || 0)); try { localStorage.setItem('mp-recargo', String(pct)); } catch (_) {}
+    b.disabled = true; b.textContent = 'Creando link…';
+    const j = await mpLlamar({ accion: 'link', venta_id: v.id, recargo: pct });
+    if (!j.ok) { b.disabled = false; b.replaceChildren(ico('link', 18), ' Cobrar con Mercado Pago'); return alert('No se creó el link:\n' + j.error); }
+    v.mp_link = j.link; toast('Link creado por ' + pesos(j.monto)); pintarLink(j.link);
+  } }, ico('link', 18), ' Cobrar con Mercado Pago'));
+  return caja;
+}
+
+// sección de pagos (al final de Ventas)
+function seccionPagosMP(app) {
+  if (!db) return;
+  const zona = h('div', {}, esqueleto(2));
+  const revisar = h('button', { class: 'sec', type: 'button', onclick: async () => {
+    revisar.disabled = true; revisar.textContent = 'Revisando…';
+    const j = await mpLlamar({ accion: 'sync' });
+    revisar.disabled = false; revisar.textContent = 'Revisar pagos ahora';
+    if (!j.ok) return alert(j.error);
+    toast(j.revisados + ' pagos revisados' + (j.ventas_pagadas ? ' · ' + j.ventas_pagadas + ' ventas pagadas' : ''));
+    PAGOS_MP = null; await cargarDesdeBase(); armar(); ruta();
+  } }, 'Revisar pagos ahora');
+  app.append(h('h3', {}, 'Pagos de Mercado Pago'), h('small', { class: 'directo' }, 'Entran solos cada 15 minutos (y al instante cuando pagan un link del CRM). Los que no vienen de un link se asignan a su venta acá.'), h('div', { class: 'row' }, revisar), zona);
+  (async () => {
+    if (!PAGOS_MP) {
+      const { data, error } = await db.from('pagos_mp').select('id,estado,monto,comision,pagador,descripcion,metodo,aprobado,fecha,venta_id').order('fecha', { ascending: false }).limit(40);
+      if (error) return zona.replaceChildren(h('div', { class: 'banner bad' }, /does not exist|schema cache/i.test(error.message) ? 'Falta correr db/conexiones/21-ganancia-y-mercadopago.sql.' : error.message));
+      PAGOS_MP = data || [];
+    }
+    if (!document.body.contains(zona)) return;
+    if (!PAGOS_MP.length) return zona.replaceChildren(vacio('Todavía no hay pagos de Mercado Pago. Si ya conectaste la cuenta, tocá "Revisar pagos ahora".', 'cash'));
+    const pendientes = S.ventas.filter(v => v.estado === 'Falta pago' && typeof v.id === 'number');
+    const EST = { approved: 'aprobado', pending: 'pendiente', in_process: 'en proceso', rejected: 'rechazado', refunded: 'devuelto', cancelled: 'cancelado', charged_back: 'contracargo' };
+    zona.replaceChildren(...PAGOS_MP.map(p => {
+      const venta = p.venta_id && S.ventas.find(v => v.id === p.venta_id);
+      const sel = !p.venta_id && p.estado === 'approved' && pendientes.length ? h('select', { 'aria-label': 'Venta de este pago' }, h('option', { value: '' }, 'Asignar a la venta…'),
+        pendientes.slice().sort((a, b) => Math.abs(a.total - p.monto) - Math.abs(b.total - p.monto)).map(v => h('option', { value: v.id }, v.cliente + ' · ' + pesos(v.total) + ' · ' + fmtF(v.fecha)))) : null;
+      return h('div', { class: 'card' + (p.estado === 'approved' && !p.venta_id ? ' aviso p1' : '') },
+        h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, pesos(p.monto) + ' · ' + (EST[p.estado] || p.estado)), h('small', {}, [p.pagador, p.metodo, p.fecha && fmtF(String(p.fecha).slice(0, 10))].filter(Boolean).join(' · '))),
+          p.comision ? h('small', {}, 'comisión ' + pesos(p.comision)) : null),
+        venta ? h('small', {}, 'Venta: ', h('a', { href: '#/empresa/' + venta.empresa_id }, venta.cliente)) : p.descripcion ? h('small', {}, p.descripcion) : null,
+        sel && h('div', { class: 'row' }, sel, h('button', { class: 'sec', type: 'button', onclick: async ev => {
+          if (!sel.value) return toast('Elegí la venta');
+          ev.currentTarget.disabled = true;
+          const { data, error } = await db.rpc('mp_aplicar_pago', { p_id: p.id, p_venta: +sel.value });
+          if (error || !data || !data.ok) { ev.currentTarget.disabled = false; return alert('No se asignó: ' + ((error && error.message) || (data && data.error) || '')); }
+          toast('Pago asignado: la venta pasó a "Para enviar"'); PAGOS_MP = null; await cargarDesdeBase(); armar(); ruta();
+        } }, 'Asignar')));
+    }));
+  })();
+}
