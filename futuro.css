@@ -301,3 +301,5 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 .pron-lista .pron { color: inherit; text-decoration: none; }
 .pron-lista .pron:hover b:first-child { text-decoration: underline; }
 .pron b.tarde { color: var(--warn); }
+.card.tanda { border-left: 3px solid var(--brand); }
+.card.tanda small[role=status] { display: block; margin-top: .4rem; }

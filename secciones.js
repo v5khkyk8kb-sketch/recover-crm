@@ -905,6 +905,35 @@ const conMensajeOut = () => { const ms = todosMsgs(), firma = ms.length; if (CON
   const s = new Set(); for (const m of ms) if (m.empresa_id != null && dirEf(m) === 'out') s.add(m.empresa_id); CONT_CACHE = { firma, set: s }; return s; };
 const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0 || conMensajeOut().has(e.id);
 const canalFrio = e => (e.email && !e.mail_invalido) ? 'mail' : e.instagram ? 'instagram' : (e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp) ? 'whatsapp' : null;
+/* Mails de presentación en tanda: muestra a quiénes y un ejemplo, pide confirmación, y manda de a uno con pausa.
+   Se puede frenar. Si uno falla, frena todo (puede ser el cupo de Gmail) y avisa. */
+let TANDA_ACTIVA = null;
+async function mailsEnTanda(lista, boton) {
+  if (TANDA_ACTIVA) return toast('Ya hay una tanda saliendo');
+  const ej = lista[0], t = TXT_RUBRO[ej.rubro];
+  const ok = confirm('Vas a mandar ' + lista.length + ' mails de presentación (reales) a:\n\n' + lista.map(e => '• ' + e.nombre + ' <' + e.email + '>').join('\n').slice(0, 1500) +
+    '\n\nEjemplo (' + ej.nombre + '):\nAsunto: ' + asuntoRubro(ej) + '\n\n' + t.mail(nomCorto(ej)).slice(0, 600) + '\n\n¿Mandarlos?');
+  if (!ok) return;
+  const caja = boton.closest('.card'), estado = h('small', { role: 'status', 'aria-live': 'polite' }), frenar = h('button', { class: 'sec', type: 'button', onclick: () => { TANDA_ACTIVA.frenar = true; frenar.disabled = true; frenar.textContent = 'Frenando…'; } }, 'Frenar');
+  boton.replaceWith(frenar); caja.append(estado);
+  TANDA_ACTIVA = { frenar: false }; let enviados = 0, error = null;
+  for (const [i, e0] of lista.entries()) {
+    if (TANDA_ACTIVA.frenar) break;
+    const e = POR_ID.get(e0.id) || e0;
+    if (bloqueada(e) || contactado(e)) continue;   // por si cambió mientras tanto
+    estado.textContent = 'Mandando ' + (i + 1) + ' de ' + lista.length + ': ' + e.nombre + '…';
+    try {
+      await mandarMail(e, asuntoRubro(e), TXT_RUBRO[e.rubro].mail(nomCorto(e)));
+      if (ETAPAS.indexOf(e.etapa) < ETAPAS.indexOf('Contactado')) moverEtapa(e, 'Contactado');
+      enviados++;
+    } catch (err) { error = e.nombre + ': ' + err.message; break; }
+    if (i < lista.length - 1) await new Promise(r => setTimeout(r, 4000));
+  }
+  TANDA_ACTIVA = null;
+  if (error) alert('Salieron ' + enviados + ' mails y se frenó la tanda.\n' + error);
+  else toast('Salieron ' + enviados + (enviados === 1 ? ' mail' : ' mails'));
+  if (location.hash.startsWith('#/prospeccion')) ruta();
+}
 function vProspeccion(app) {
   const base = EMP.filter(e => atendible(e) && !e.cliente && !(e.etiquetas || []).includes('embajador'));
   const sombra = canalesTrabajados(), esSombra = e => clavesCanal(e).some(k => sombra.has(k));
@@ -929,6 +958,14 @@ function vProspeccion(app) {
   const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
     .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
+  // mails en tanda: los de la cola que van por mail y tienen texto de su rubro, sin pasar el cupo diario
+  const deMail = cola.filter(e => canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)), cupo = Math.max(0, TOPE_MAIL - mail24);
+  if (db && deMail.length && CFG.mlUrl) {
+    const n = Math.min(deMail.length, cupo);
+    app.append(h('div', { class: 'card tanda' }, h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, n ? 'Mandar el mail de presentación a ' + n + (n === 1 ? ' lead' : ' leads') : 'Cupo de mails de hoy lleno'),
+      h('small', {}, n ? 'Cada uno recibe el texto de su rubro, con su nombre. Salen de a uno (cada 4 segundos) y pasan a Contactado. Quedan ' + cupo + ' de ' + TOPE_MAIL + ' en el cupo de 24 h.' : 'Ya salieron ' + mail24 + ' mails en 24 h (tope ' + TOPE_MAIL + '). Mañana se libera.')),
+      n ? h('button', { class: 'enviar', type: 'button', onclick: ev => mailsEnTanda(deMail.slice(0, n), ev.currentTarget) }, 'Revisar y mandar') : null)));
+  }
   if (!cola.length) app.append(vacio('No hay leads con ese filtro y un canal para contactarlos.', 'search'));
   cola.forEach(e => { const c = canalFrio(e);
     app.append(h('div', { class: 'card' },

@@ -309,7 +309,17 @@ function tareaFila(t, conEmpresa = true) {
       h('div', { class: 'sp' }, h('b', {}, t.titulo), h('small', {}, [t.vence && fmtF(t.vence) + (d > 0 ? ` (venció hace ${d} d)` : d === 0 ? ' (hoy)' : ''), t.hora, t.tipo].filter(Boolean).join(' · '))),
       h('button', { class: 'ok icon', 'aria-label': 'Marcar como hecha', onclick: () => { t.hecha = true; guardar(); toast('Hecha'); ruta(); } }, ico('check'))),
     t.detalle && h('small', {}, t.detalle),
-    conEmpresa && e && h('div', {}, h('a', { href: '#/empresa/' + e.id }, e.nombre), ' ', bloqueada(e) && h('span', { class: 'chip nc' }, 'No contactar')));
+    conEmpresa && e && h('div', {}, h('a', { href: '#/empresa/' + e.id }, e.nombre), ' ', bloqueada(e) && h('span', { class: 'chip nc' }, 'No contactar')),
+    e && ['visita', 'demo', 'entrega', 'instalacion'].includes(t.tipo) && lugarVisita(e) ? h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: ev => mapaTarea(e, ev.currentTarget) }, ico('map', 16), ' Ver mapa'),
+      e.telefono ? h('small', { class: 'tel-num' }, 'Tel. ' + e.telefono) : null) : null);
+}
+// dirección para una visita (lo que haya: dirección, localidad, departamento)
+const lugarVisita = e => [e.direccion, e.localidad, e.departamento].filter(Boolean).join(', ');
+function mapaTarea(e, boton) {
+  const card = boton.closest('.card'), prev = card.querySelector('.mapa-ficha');
+  if (prev) { prev.remove(); boton.lastChild.textContent = ' Ver mapa'; return; }
+  card.append(h('div', { class: 'mapa-ficha' }, h('iframe', { title: 'Mapa de ' + e.nombre, loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', src: 'https://maps.google.com/maps?q=' + encodeURIComponent(lugarVisita(e) + ', Uruguay') + '&z=15&output=embed' })));
+  boton.lastChild.textContent = ' Ocultar mapa';
 }
 
 function vHoy(app) {
@@ -474,9 +484,12 @@ function vEmpresa(app, id) {
   app.append(h('h3', {}, 'Notas'), h('div', { class: 'card' }, ta, h('button', { class: 'sec', onclick: () => { cambiar(e.id, { notas: ta.value }); toast('Guardado'); } }, 'Guardar notas')));
   // tareas
   const mias = S.tareas.filter(t => t.empresa_id === e.id && !t.hecha);
-  const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button:last-of-type').click(); } } }), tf = h('input', { type: 'date', value: sumar(hoy(), 1) }), ty = h('select', {}, TIPOS.map(x => h('option', { value: x }, x)));
-  app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row' }, tf, ty),
-    h('button', { onclick: () => { if (!tt.value.trim()) { toast('Escribí la tarea primero'); return tt.focus(); } if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value }); ruta(); } }, 'Agregar')));
+  const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button:last-of-type').click(); } } }), tf = h('input', { type: 'date', value: sumar(hoy(), 1), 'aria-label': 'Fecha' }), th = h('input', { type: 'time', 'aria-label': 'Hora (opcional)', title: 'Hora (opcional)' }), ty = h('select', { 'aria-label': 'Tipo' }, TIPOS.map(x => h('option', { value: x }, x)));
+  app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row' }, tf, th, ty),
+    h('button', { onclick: () => { if (!tt.value.trim()) { toast('Escribí la tarea primero'); return tt.focus(); } if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value, hora: th.value || null, detalle: ['visita', 'demo', 'entrega', 'instalacion'].includes(ty.value) && lugarVisita(e) ? lugarVisita(e) : null });
+      const ahoraE = POR_ID.get(e.id);   // agendar una visita o demo la pasa a "Visita/Demo" (si venía antes en el embudo)
+      if (['visita', 'demo'].includes(ty.value) && !ahoraE.cliente && ETAPAS.indexOf(ahoraE.etapa) < ETAPAS.indexOf('Visita/Demo')) moverEtapa(ahoraE, 'Visita/Demo');
+      else toast('Agendada'); ruta(); } }, 'Agregar')));
   // historial: una sola línea de tiempo (mensajes, notas, cotizaciones, ventas y tareas hechas)
   const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button').click(); } } }), rc = h('select', {}, ['telefono', 'whatsapp', 'instagram', 'mail', 'nota'].map(x => h('option', { value: x }, x)));
   app.append(h('h3', {}, 'Historial'), h('div', { class: 'card' }, h('div', { class: 'row' }, rc, rn), h('button', { class: 'sec', onclick: () => { if (!rn.value.trim()) { toast('Escribí qué pasó primero'); return rn.focus(); } nota(e.id, rc.value, 'interno', rn.value.trim()); cambiar(e.id, { ultimo_contacto: ahora() }); toast('Agregado al historial'); ruta(); } }, 'Agregar al historial')),
