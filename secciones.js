@@ -848,12 +848,21 @@ function abrirMailRubro(e, c = 'mail') {
   const boton = document.querySelector('[data-mail-rubro="' + e.id + '"]');
   (boton ? boton.closest('.card') : document.getElementById('app')).append(caja); ta.focus();
 }
+/* Duplicados: un Lead que comparte teléfono, mail o Instagram con alguien ya trabajado no se ofrece en frío (sería escribirle dos veces, o a quien dijo que no). */
+const clavesCanal = e => { const t = String(e.telefono || '').replace(/\D/g, '').slice(-8), m = String(e.email || '').trim().toLowerCase(), ig = String(e.instagram || '').trim().toLowerCase().replace(/^@/, '');
+  return [t.length === 8 && 't:' + t, m && 'm:' + m, ig && 'i:' + ig].filter(Boolean); };
+function canalesTrabajados() {
+  const s = new Set();
+  for (const e of POR_ID.values()) if (e.etapa !== 'Lead' || e.no_contactar || e.cliente || contactado(e)) clavesCanal(e).forEach(k => s.add(k));
+  return s;
+}
 const respondio = e => ['Respondió', 'Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'].includes(e.etapa);
 const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0;
 const canalFrio = e => (e.email && !e.mail_invalido) ? 'mail' : e.instagram ? 'instagram' : (e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp) ? 'whatsapp' : null;
 function vProspeccion(app) {
   const base = EMP.filter(e => atendible(e) && !e.cliente);
-  const leads = base.filter(e => e.etapa === 'Lead' && !contactado(e));
+  const sombra = canalesTrabajados(), esSombra = e => clavesCanal(e).some(k => sombra.has(k));
+  const sinTocar = base.filter(e => e.etapa === 'Lead' && !contactado(e)), leads = sinTocar.filter(e => !esSombra(e)), ocultos = sinTocar.length - leads.length;
   const cont = base.filter(contactado), resp = cont.filter(respondio);
   const ms = todosMsgs(), hace24 = Date.now() - 864e5;
   const ult = canal => ms.filter(m => m.canal === canal && dirEf(m) === 'out' && m.fecha && new Date(m.fecha.replace(' ', 'T')).getTime() > hace24).length;
@@ -864,6 +873,7 @@ function vProspeccion(app) {
   // embudo
   const cuenta = ETAPAS.map(et => [et, base.filter(e => e.etapa === et).length]), maxE = Math.max(1, ...cuenta.map(c => c[1]));
   app.append(h('h3', {}, 'Embudo'), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra emb' }, h('small', {}, et), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
+  if (ocultos) app.append(h('small', { class: 'directo' }, ocultos + ' leads no aparecen porque comparten teléfono, mail o Instagram con alguien que ya contactaste, que es cliente o que está en No contactar (probablemente es el mismo lugar cargado dos veces).'));
   // cola del día
   const rubros = [...new Set(leads.map(e => e.rubro).filter(Boolean))].sort();
   const selR = h('select', { 'aria-label': 'Rubro', onchange: ev => { prospRubro = ev.target.value; ruta(); } }, h('option', { value: '' }, 'Todos los rubros'), rubros.map(r => h('option', { value: r, selected: r === prospRubro }, r)));
