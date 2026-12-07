@@ -150,3 +150,28 @@ function seccionGananciaProducto(app) {
     h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, tot.u), h('td', {}, pesos(tot.ingreso)), h('td', {}), h('td', {}), h('td', {}, h('b', {}, pesos(tot.gan))), h('td', {}, tot.ingreso ? Math.round(tot.gan / tot.ingreso * 100) + '%' : '—')))),
     sinCosto.size ? h('small', {}, 'Sin costo cargado (no suman a la ganancia): ' + [...sinCosto].join(', ')) : null));
 }
+
+/* Ventas → al pasar a "Enviado": ofrece avisarle al cliente por WhatsApp (no a compras de Mercado Libre, que avisa ML). */
+async function avisarEstadoVenta(v, antes) {
+  if (v.estado !== 'Enviado' || antes === 'Enviado' || v.pago === 'Mercado Libre' || !db) return;
+  const e = POR_ID.get(v.empresa_id); if (!e || e.no_contactar || !hayWA(e)) return;
+  const nom = String(e.nombre || '').split(/\s+/)[0];
+  const texto = prompt('¿Le aviso a ' + e.nombre + ' por WhatsApp que su pedido salió? (podés editar el mensaje; Cancelar = no avisar)',
+    'Hola' + (nom ? ' ' + nom : '') + '! Tu pedido de Recover ya salió 🚚 Cualquier cosa me escribís por acá.');
+  if (!texto || !texto.trim()) return;
+  try {
+    const j = await llamarWA({ empresa_id: e.id, texto: texto.trim() });
+    if (!j.ok) {
+      if (j.codigo === 'fuera_de_ventana' && typeof dialogoPlantillaWA === 'function') {   // fuera de las 24 h: solo plantilla aprobada
+        const p = await dialogoPlantillaWA(e); if (!p) return;
+        const jp = await llamarWA({ empresa_id: e.id, plantilla: { nombre: p.nombre, idioma: p.idioma, variables: p.variables, texto: p.texto } });
+        if (!jp.ok) throw new Error(jp.error || 'WhatsApp no aceptó la plantilla');
+        return toast('Aviso de envío mandado (plantilla)');
+      }
+      throw new Error(j.error || 'WhatsApp no aceptó el mensaje');
+    }
+    const f = j.fila || {};
+    if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
+    toast('Le avisé a ' + e.nombre + ' que su pedido salió');
+  } catch (err) { alert('No se mandó el aviso:\n' + err.message); }
+}

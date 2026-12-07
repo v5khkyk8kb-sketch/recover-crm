@@ -99,6 +99,11 @@ function avisos() {
     else out.push({ ...base, key: 'seg:' + e.id + ':t' + toque + ':' + s.ult.slice(0, 10), p: 2, tipo: 'Seguimiento',
       razon: toque === 3 ? `Último toque: ${s.n - 1} seguimientos sin respuesta (el último hace ${d} días). Mensaje corto de cierre.` : `${e.etapa}: toque ${toque} de 3. Hace ${d} días que no contesta${toque === 2 ? ' al primer seguimiento' : ''}.` });
   }
+  // posventa: 7 días después de entregado (no Mercado Libre, que maneja sus propias calificaciones)
+  for (const v of S.ventas || []) if (v.estado === 'Entregado' && v.entregado_en && v.pago !== 'Mercado Libre') {
+    const d = Math.round((Date.parse(t + 'T12:00') - Date.parse(String(v.entregado_en).slice(0, 10) + 'T12:00')) / 864e5), e = POR_ID.get(v.empresa_id);
+    if (d >= 7 && d <= 60 && e && atendible(e)) out.push({ key: 'posventa:' + v.id, emp: v.empresa_id, p: 2, tipo: 'Posventa', canal: null, fecha: String(v.entregado_en).slice(0, 10), texto: resumenItems(v.items), razon: `Le entregaste ${resumenItems(v.items) || 'su pedido'} hace ${d} días: preguntale cómo le va y pedile una foto o una reseña.` });
+  }
   for (const v of S.ventas || []) if (v.estado === 'Falta pago') out.push({ key: 'pago:' + v.id, emp: v.empresa_id, p: 1, tipo: 'Pago', canal: null, fecha: v.fecha, texto: 'Falta pago ' + v.cliente, razon: `Venta de ${v.cliente} esperando el pago (${pesos(v.total)}).` });
   return out.filter(a => {
     const r = c.res[a.key]; if (r && (r.est === 'hecho' || (r.est === 'pospuesto' && r.hasta > t))) return false; return true;
@@ -136,6 +141,7 @@ function borrador(a) {
   if (a.tipo === 'Compra') return 'Hola! Gracias por tu compra 🙌 Cualquier duda sobre tu pedido me escribís por acá.';
   if (a.tipo === 'Pregunta' || a.tipo === 'Escribió') return 'Hola! Gracias por escribirnos 🙌 ';   // sin catálogo ni precios: la respuesta la completás vos (o con "Redactar con IA")
   if (a.tipo === 'Pendiente') return 'Buenas! Te mando ahora el catálogo y el manual del sauna 🙌';
+  if (a.tipo === 'Posventa') return 'Hola! ¿Cómo vienen con ' + (a.texto ? a.texto.replace(/^\d+× /, '').split(',')[0].toLowerCase() : 'el equipo') + '? Cualquier duda con el uso o el mantenimiento me escribís por acá. Y si les gustó, nos ayudaría mucho una foto o una reseña 🙌';
   if (a.tipo === 'Pago') return 'Buenas! Te escribo por el pago de tu pedido. ¿Pudiste hacer la transferencia? Si ya la hiciste, mandame el comprobante 🙌';
   if (a.tipo === 'Seguimiento' || a.tipo === 'Cerrar') {
     const n = typeof nomCorto === 'function' ? nomCorto(e) : '', hola = 'Hola' + (n && n !== 'ustedes' ? ' ' + n : '') + '!';

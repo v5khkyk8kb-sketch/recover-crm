@@ -82,7 +82,7 @@ const COLS = {
   tareas: ['empresa_id', 'tipo', 'titulo', 'detalle', 'canal', 'vence', 'hora', 'hecha', 'auto'],
   mensajes: ['empresa_id', 'canal', 'direccion', 'fecha', 'resumen'],
   cotizaciones: ['empresa_id', 'fecha', 'items', 'descuento', 'total', 'entrega', 'pago', 'nota'],
-  ventas: ['empresa_id', 'fecha', 'cliente', 'telefono', 'direccion', 'ciudad', 'items', 'total', 'pago', 'entrega', 'costo', 'ganancia', 'comprobante', 'estado'] };
+  ventas: ['empresa_id', 'fecha', 'cliente', 'telefono', 'direccion', 'ciudad', 'items', 'total', 'pago', 'entrega', 'costo', 'ganancia', 'comprobante', 'estado', 'entregado_en'] };
 const VISTO = { tareas: new Map(), mensajes: new Map(), cotizaciones: new Map(), ventas: new Map() };
 // mensaje que mandó una Edge Function: si el servidor no lo anotó porque YA estaba (eco del webhook / sync), no se sube otra copia
 function agregarEnviado(m, aviso) {
@@ -643,7 +643,7 @@ function vVentas(app) {
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
     typeof cobroVenta === 'function' ? cobroVenta(v) : null,
-    h('div', { class: 'row' }, h('select', { onchange: ev => { v.estado = ev.target.value; guardar(); toast('Estado: ' + v.estado); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
+    h('div', { class: 'row' }, h('select', { onchange: ev => { const antes = v.estado; v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
       h('input', { placeholder: 'Comprobante (nº o link)', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'))));
   if (typeof seccionPagosMP === 'function') seccionPagosMP(app);
