@@ -237,9 +237,11 @@ function seccionStock(app) {
         const guardarCampo = async (campo, el) => {
           const v = el.value.trim() === '' ? null : Math.max(0, Math.round(+el.value));
           if (campo === 'stock_min' && v == null) return;
-          const { error } = await db.from('productos').update({ [campo]: v }).eq('codigo', p.codigo);
+          let error, nuevo = v;
+          if (campo === 'stock') { const r = await db.rpc('stock_ajustar', { p_codigo: p.codigo, p_nuevo: v, p_antes: p.stock }); error = r.error; if (!error) nuevo = r.data; }   // guarda la diferencia: si se vendió algo mientras tanto, no se pisa
+          else ({ error } = await db.from('productos').update({ [campo]: v }).eq('codigo', p.codigo));
           if (error) return toast('No se guardó: ' + error.message);
-          p[campo] = v; el.classList.toggle('cero', campo === 'stock' && v != null && v <= p.stock_min); toast('Stock guardado');
+          p[campo] = nuevo; if (campo === 'stock' && nuevo !== v) { el.value = nuevo ?? ''; toast('Se vendió algo mientras tanto: quedan ' + nuevo); } el.classList.toggle('cero', campo === 'stock' && v != null && v <= p.stock_min); toast('Stock guardado');
         };
         const iS = h('input', { type: 'number', min: 0, inputmode: 'numeric', placeholder: '—', value: p.stock ?? '', 'aria-label': 'Unidades de ' + p.nombre, class: p.stock != null && p.stock <= p.stock_min ? 'cero' : '', onchange: ev => guardarCampo('stock', ev.target) });
         const iM = h('input', { type: 'number', min: 0, inputmode: 'numeric', value: p.stock_min ?? 1, 'aria-label': 'Mínimo de ' + p.nombre, onchange: ev => guardarCampo('stock_min', ev.target) });

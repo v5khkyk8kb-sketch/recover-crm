@@ -293,3 +293,11 @@ table.stock th{color:var(--text-2);font-size:12px;text-align:left;padding:4px 6p
 table.stock td{padding:4px 6px;border-top:1px solid var(--border)}
 table.stock input{width:84px}
 table.stock input.cero{border-color:var(--bad);color:var(--bad)}
+/* finanzas (7/12) */
+.gasto-form { display: grid; grid-template-columns: 9.5rem 1fr 7rem; gap: .5rem; margin: .75rem 0; }
+.gasto-form input[aria-label="Detalle"] { grid-column: 1 / 3; }
+@media (max-width: 560px) { .gasto-form { grid-template-columns: 1fr 1fr; } .gasto-form input[aria-label="Detalle"], .gasto-form button { grid-column: 1 / -1; } }
+.gastos-lista .gasto, .pron-lista .pron { padding: .45rem 0; border-top: 1px solid var(--border); align-items: center; }
+.pron-lista .pron { color: inherit; text-decoration: none; }
+.pron-lista .pron:hover b:first-child { text-decoration: underline; }
+.pron b.tarde { color: var(--warn); }
