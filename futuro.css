@@ -303,3 +303,8 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 .pron b.tarde { color: var(--warn); }
 .card.tanda { border-left: 3px solid var(--brand); }
 .card.tanda small[role=status] { display: block; margin-top: .4rem; }
+.comp { margin-top: .4rem; }
+.subir-comp { cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; }
+.subir-comp.ocupado { opacity: .6; pointer-events: none; }
+.comp-vista img { max-width: 100%; max-height: 70vh; border-radius: var(--r-sm); margin-top: .5rem; display: block; }
+.comp-vista iframe { width: 100%; height: 70vh; border: 0; margin-top: .5rem; }

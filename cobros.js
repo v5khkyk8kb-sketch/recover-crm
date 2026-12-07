@@ -49,8 +49,48 @@ function detalleGanancia(v) {
   return ' · ganancia ' + pesos(v.ganancia) + ' (costo ' + pesos(v.costo || 0) + (v.comision ? ', comisión ' + pesos(v.comision) : '') + ')';
 }
 
-// bloque de cobro de una venta (en la tarjeta de Ventas)
-function cobroVenta(v) {
+// bloque de cobro de una venta (en la tarjeta de Ventas): Mercado Pago + comprobante de transferencia
+function cobroVenta(v) { const c = cobroVentaMP(v); const comp = bloqueComprobante(v); if (comp) c.append(comp); return c; }
+
+/* Comprobante de transferencia (7/12): subís la foto o el PDF que te mandó el cliente y la venta queda pagada ("Para enviar").
+   Se guarda privado en la base (bucket "comprobantes", conexión 29) y se ve acá mismo, sin abrir otra pestaña. */
+const esArchivoComp = v => /^archivo:/.test(v.comprobante || '');
+function bloqueComprobante(v) {
+  if (!db || typeof v.id !== 'number' || v.mp_pago_id) return null;
+  const caja = h('div', { class: 'comp' });
+  if (esArchivoComp(v)) {
+    const ver = h('button', { class: 'sec', type: 'button', onclick: async () => {
+      const prev = caja.querySelector('.comp-vista'); if (prev) { prev.remove(); ver.textContent = 'Ver comprobante'; return; }
+      ver.disabled = true;
+      const camino = v.comprobante.slice(8), { data, error } = await db.storage.from('comprobantes').createSignedUrl(camino, 300);
+      ver.disabled = false;
+      if (error) return toast('No pude abrir el comprobante: ' + error.message);
+      caja.append(h('div', { class: 'comp-vista' }, /\.pdf$/i.test(camino) ? h('iframe', { title: 'Comprobante de ' + v.cliente, src: data.signedUrl }) : h('img', { alt: 'Comprobante de ' + v.cliente, src: data.signedUrl })));
+      ver.textContent = 'Ocultar comprobante';
+    } }, 'Ver comprobante');
+    caja.append(h('div', { class: 'row' }, h('small', { class: 'pagado sp' }, ico('check', 16), ' Comprobante cargado'), ver));
+    return caja;
+  }
+  if (v.estado !== 'Falta pago') return null;
+  const inp = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: true, onchange: async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast('El archivo pesa más de 5 MB');
+    if (!confirm('¿Marcar la venta de ' + v.cliente + ' (' + pesos(v.total) + ') como pagada con este comprobante?')) { inp.value = ''; return; }
+    lbl.classList.add('ocupado'); lbl.lastChild.textContent = ' Subiendo…';
+    const ext = (f.name.match(/\.(jpe?g|png|webp|heic|pdf)$/i) || ['', f.type === 'application/pdf' ? 'pdf' : 'jpg'])[1].toLowerCase();
+    const camino = 'ventas/' + v.id + '/' + Date.now() + '.' + ext;
+    const { error } = await db.storage.from('comprobantes').upload(camino, f, { contentType: f.type || undefined, upsert: false });
+    if (error) { lbl.classList.remove('ocupado'); lbl.lastChild.textContent = ' Subir comprobante de transferencia'; inp.value = '';
+      return alert('No se subió: ' + (/bucket|not found/i.test(error.message) ? 'falta correr db/conexiones/29-gastos.sql' : error.message)); }
+    v.comprobante = 'archivo:' + camino; v.estado = 'Para enviar'; guardar();
+    if (v.empresa_id != null) nota(v.empresa_id, 'nota', 'interno', 'Pago por transferencia: comprobante cargado (' + pesos(v.total) + ')');
+    toast('Venta pagada: pasó a "Para enviar"'); ruta();
+  } });
+  const lbl = h('label', { class: 'btn sec subir-comp' }, inp, ico('receipt', 18), ' Subir comprobante de transferencia');
+  caja.append(lbl);
+  return caja;
+}
+function cobroVentaMP(v) {
   const caja = h('div', { class: 'cobro' });
   if (v.mp_pago_id) { caja.append(h('small', { class: 'pagado' }, ico('check', 16), ' Pagada por Mercado Pago' + (v.pagado_en ? ' el ' + fmtF(String(v.pagado_en).slice(0, 10)) : ''))); return caja; }
   if (v.estado !== 'Falta pago' || typeof v.id !== 'number' || !db) return caja;
