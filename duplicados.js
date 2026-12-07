@@ -96,7 +96,7 @@ async function fusionarDup(queda, sale, boton, zona) {
     toast('Fusionadas en ' + queda.nombre + (data && data.etapa ? ' · ' + data.etapa : ''));
     const y = window.scrollY;
     await cargarDesdeBase(); armar();   // datos frescos (la otra ya no existe); esto vacía la pantalla…
-    if (location.hash.startsWith('#/duplicados')) { await ruta(); window.scrollTo(0, y); }   // …así que se vuelve a dibujar donde estabas
+    ruta(); if (location.hash.startsWith('#/duplicados')) window.scrollTo(0, y);   // siempre se redibuja (si cambiaste de pantalla, no queda cargando)   // …así que se vuelve a dibujar donde estabas
   } catch (err) {
     if (hecha) alert('Se fusionaron bien, pero no pude recargar los datos (' + err.message + '). Recargá la página.');
     else { alert('No se fusionaron:\n' + err.message); boton.disabled = false; boton.replaceChildren(ico('check', 18), ' Quedarse con esta'); }

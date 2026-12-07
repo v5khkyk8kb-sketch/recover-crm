@@ -73,6 +73,27 @@ function cobroVenta(v) {
 }
 
 // sección de pagos (al final de Ventas)
+/* Trae las ventas de la base (la base aplica pagos de MP, comisiones y ganancia por su cuenta) sin recargar todo el CRM.
+   Si algo cambió y estás en Ventas, redibuja una vez. No pisa ventas con cambios locales sin subir. */
+let REFRESCO_VENTAS = 0;
+async function refrescarVentas(forzar) {
+  if (!db || (!forzar && Date.now() - REFRESCO_VENTAS < 60000)) return false;
+  REFRESCO_VENTAS = Date.now();
+  try {
+    const filas = await traerTodo('ventas'); let cambio = false;
+    for (const f of filas) {
+      const nueva = { ...f, total: +f.total, costo: f.costo == null ? null : +f.costo, ganancia: f.ganancia == null ? null : +f.ganancia };
+      const i = S.ventas.findIndex(v => v.id === f.id), js = JSON.stringify(aFila('ventas', nueva));
+      if (i < 0) { S.ventas.push(nueva); VISTO.ventas.set(String(f.id), js); cambio = true; continue; }
+      const local = JSON.stringify(aFila('ventas', S.ventas[i]));
+      if (local !== VISTO.ventas.get(String(f.id))) continue;   // la editaste y no se subió todavía: no la piso
+      const viejo = S.ventas[i], distinto = local !== js || Object.keys(nueva).some(k => JSON.stringify(nueva[k]) !== JSON.stringify(viejo[k]));   // también comisión, pago de MP, etc.
+      if (distinto) { S.ventas[i] = nueva; VISTO.ventas.set(String(f.id), js); cambio = true; }
+    }
+    if (cambio && !forzar && location.hash.startsWith('#/ventas')) ruta();
+    return cambio;
+  } catch (err) { if (forzar) toast('No pude traer las ventas: ' + err.message); return false; }
+}
 function seccionPagosMP(app) {
   if (!db) return;
   const zona = h('div', {}, esqueleto(2));
@@ -82,7 +103,7 @@ function seccionPagosMP(app) {
     revisar.disabled = false; revisar.textContent = 'Revisar pagos ahora';
     if (!j.ok) return alert(j.error);
     toast(j.revisados + ' pagos revisados' + (j.ventas_pagadas ? ' · ' + j.ventas_pagadas + ' ventas pagadas' : ''));
-    PAGOS_MP = null; await cargarDesdeBase(); armar(); ruta();
+    PAGOS_MP = null; await refrescarVentas(true); ruta();
   } }, 'Revisar pagos ahora');
   app.append(h('h3', {}, 'Pagos de Mercado Pago'), h('small', { class: 'directo' }, 'Entran solos cada 15 minutos (y al instante cuando pagan un link del CRM). Los que no vienen de un link se asignan a su venta acá.'), h('div', { class: 'row' }, revisar), zona);
   (async () => {
@@ -108,7 +129,7 @@ function seccionPagosMP(app) {
           ev.currentTarget.disabled = true;
           const { data, error } = await db.rpc('mp_aplicar_pago', { p_id: p.id, p_venta: +sel.value });
           if (error || !data || !data.ok) { ev.currentTarget.disabled = false; return alert('No se asignó: ' + ((error && error.message) || (data && data.error) || '')); }
-          toast('Pago asignado: la venta pasó a "Para enviar"'); PAGOS_MP = null; await cargarDesdeBase(); armar(); ruta();
+          toast('Pago asignado: la venta pasó a "Para enviar"'); PAGOS_MP = null; await refrescarVentas(true); ruta();
         } }, 'Asignar')));
     }));
   })();
@@ -123,18 +144,25 @@ const productoDeTitulo = t => { t = String(t || '');
   return null; };
 let GPP_PERIODO = 'mes';
 function seccionGananciaProducto(app) {
-  const tc = +(S.config && S.config.tc) || 0, mes = hoy().slice(0, 7), desde12 = sumar(hoy(), -365);
+  const tc = +(S.config && S.config.tc) || 0, mes = hoy().slice(0, 7);
+  const d12 = new Date(+mes.slice(0, 4), +mes.slice(5, 7) - 12, 1), desde12 = d12.getFullYear() + '-' + String(d12.getMonth() + 1).padStart(2, '0') + '-01';   // 12 meses calendario, como el gráfico
   const enPeriodo = v => GPP_PERIODO === 'todo' || (GPP_PERIODO === 'mes' ? String(v.fecha || '').startsWith(mes) : String(v.fecha || '') >= desde12);
   const filas = {}, sinCosto = new Set();
   for (const v of S.ventas.filter(x => x.estado !== 'Cancelado' && enPeriodo(x))) {
     const its = (v.items || []).map(i => ({ c: i.c || productoDeTitulo(i.n), q: +i.q || 1, n: i.n })).filter(i => i.q > 0);
-    const lista = its.reduce((a, i) => a + ((PROD[i.c] && PROD[i.c].p) || 0) * i.q, 0) || its.length;
-    for (const i of its) {
-      const p = PROD[i.c], peso = (((p && p.p) || 1) * i.q) / lista;
+    const conocidos = its.filter(i => PROD[i.c] && PROD[i.c].p), prom = conocidos.length ? conocidos.reduce((a, i) => a + PROD[i.c].p, 0) / conocidos.length : 1;
+    const precio = i => (PROD[i.c] && PROD[i.c].p) || prom;   // un producto sin reconocer pesa como el promedio de los demás
+    const lista = its.reduce((a, i) => a + precio(i) * i.q, 0) || 1;
+    const cuDe = i => { const p = PROD[i.c]; return p ? (p.cu != null ? p.cu : p.usd && tc ? p.usd * tc : null) : null; };
+    const costosTabla = its.map(cuDe), todosConCosto = costosTabla.every(c => c != null), sumaTabla = its.reduce((a, i, k) => a + (costosTabla[k] || 0) * i.q, 0);
+    const costoVenta = v.costo != null && isFinite(+v.costo) ? +v.costo : null;   // el costo guardado en la venta manda (es el del día que se vendió)
+    for (const [k0, i] of its.entries()) {
+      const p = PROD[i.c], peso = (precio(i) * i.q) / lista;
       const k = p ? i.c : 'otro:' + (i.n || '?'), f = filas[k] || (filas[k] = { nombre: p ? p.n : (i.n || 'Producto sin reconocer'), u: 0, ingreso: 0, costo: 0, comision: 0, conCosto: true });
       f.u += i.q; f.ingreso += (+v.total || 0) * peso; f.comision += (+v.comision || 0) * peso;
-      const cu = p ? (p.cu != null ? p.cu : p.usd && tc ? p.usd * tc : null) : null;
-      if (cu == null) { f.conCosto = false; sinCosto.add(f.nombre); } else f.costo += cu * i.q;
+      const cu = costosTabla[k0];
+      if (costoVenta != null) f.costo += todosConCosto && sumaTabla ? costoVenta * (cu * i.q) / sumaTabla : costoVenta * peso;
+      else if (cu == null) { f.conCosto = false; sinCosto.add(f.nombre); } else f.costo += cu * i.q;
     }
   }
   const sel = h('select', { 'aria-label': 'Período', onchange: ev => { GPP_PERIODO = ev.target.value; ruta(); } },

@@ -98,7 +98,10 @@ function sincronizar() {
         const fila = aFila(t, o), js = JSON.stringify(fila);
         if (VISTO[t].get(String(o.id)) === js) continue;
         const nuevo = typeof o.id !== 'number';
-        const { data, error } = nuevo ? await db.from(t).insert(fila).select('id').single() : await db.from(t).update(fila).eq('id', o.id);
+        let cambios = fila;
+        if (!nuevo && VISTO[t].has(String(o.id))) { const antes = JSON.parse(VISTO[t].get(String(o.id))); cambios = {}; for (const k of Object.keys(fila)) if (JSON.stringify(fila[k]) !== JSON.stringify(antes[k])) cambios[k] = fila[k]; }   // solo lo que cambió: no pisa lo que actualizó la base (pagos de MP, stock)
+        if (!nuevo && !Object.keys(cambios).length) { VISTO[t].set(String(o.id), js); continue; }
+        const { data, error } = nuevo ? await db.from(t).insert(fila).select('id').single() : await db.from(t).update(cambios).eq('id', o.id);
         if (error) { toast('No se guardó en la base: ' + error.message); console.error(t, error); continue; }
         if (nuevo) { const viejo = o.id; o.id = data.id; if (t === 'cotizaciones' && location.hash.includes(viejo)) location.hash = location.hash.replace(viejo, o.id); }
         VISTO[t].set(String(o.id), js);
@@ -275,7 +278,7 @@ function moverEtapa(e, etapa) {
   const r = REGLAS[etapa];
   if (r && !bloqueada(e) && !e.cliente) tareaNueva({ empresa_id: e.id, titulo: r[1] + ' — ' + e.nombre, vence: sumar(hoy(), r[0]), auto: true, canal: null });
   guardar();
-  toast('Etapa: ' + etapa + (r && !bloqueada(e) ? ' · seguimiento en ' + r[0] + ' d' : ''));
+  toast('Etapa: ' + etapa + (r && !bloqueada(e) && !e.cliente ? ' · seguimiento en ' + r[0] + ' d' : ''));
 }
 
 /* ---------- vistas ---------- */
@@ -415,7 +418,7 @@ function panelLlamada(e) {
 function verMapa(e, boton) {
   const fila = boton.closest('.dato'), prev = fila.nextElementSibling;
   if (prev && prev.classList.contains('mapa-ficha')) { prev.remove(); boton.textContent = 'Ver mapa acá'; return; }
-  const q = [e.direccion, e.localidad, e.departamento, 'Uruguay'].filter(Boolean).join(', ') || e.nombre;
+  const datos = [e.direccion, e.localidad, e.departamento].filter(Boolean), q = datos.length ? datos.concat('Uruguay').join(', ') : e.nombre + ', Uruguay';
   fila.after(h('div', { class: 'mapa-ficha' }, h('iframe', { title: 'Mapa de ' + e.nombre, loading: 'lazy', referrerpolicy: 'no-referrer-when-downgrade', src: 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=15&output=embed' })));
   boton.textContent = 'Ocultar mapa';
 }
@@ -575,6 +578,7 @@ function vCotizar(app, arg) {
   if (!e) return app.append(vacio('No encontré esa empresa.', 'search', irA('#/contactos', 'Buscar en Contactos', false)));
   const previa = qs && S.cotizaciones.find(c => String(c.id) === new URLSearchParams(qs).get('c'));
   const C = previa ? JSON.parse(JSON.stringify(previa)) : { items: [{ c: 'PIS-PRE', q: 1 }], desc: '', entrega: ENTREGAS[0], pago: PAGOS[0], nota: '' };
+  if (previa && +C.desc === calcular(C.items, '').auto) C.desc = '';   // era el descuento por volumen: que se recalcule si cambian las unidades
   app.append(volver('#/empresa/' + e.id, e.nombre), h('h2', {}, 'Cotizar'));
   if (e.no_contactar) app.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'Está en No contactar (' + (e.no_contactar_motivo || 'sin motivo') + '). Podés registrar una venta si te escribió él, pero no se envía nada desde acá.')));
   const lineas = h('div'), res = h('div', { class: 'card' }), descI = h('input', { type: 'number', min: 0, max: 20, placeholder: 'auto', value: C.desc, oninput: ev => { C.desc = ev.target.value; pintar(); } });
@@ -632,11 +636,12 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
     costo, ganancia: costo == null ? null : total - costo, comprobante: '', estado: 'Falta pago' };
   S.ventas.push(venta); guardar();
   nota(e.id, 'nota', 'interno', 'Venta: ' + resumenItems(C.items) + ' — ' + pesos(total));
-  moverEtapa(POR_ID.get(e.id), 'Ganado');
+  if ((POR_ID.get(e.id) || e).etapa !== 'Ganado') moverEtapa(POR_ID.get(e.id), 'Ganado');
   if (sinIr) return venta;
   location.hash = '#/ventas';
 }
 function vVentas(app) {
+  if (db && typeof refrescarVentas === 'function') refrescarVentas();   // trae pagos de MP y comisiones aplicados por la base
   app.append(volver('#/mas', 'Más'), h('h2', {}, 'Ventas'));
   const mes = hoy().slice(0, 7), act = S.ventas.filter(v => v.estado !== 'Cancelado');
   const delMes = act.filter(v => v.fecha.startsWith(mes)), gan = delMes.filter(v => v.ganancia != null);
@@ -651,7 +656,7 @@ function vVentas(app) {
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
     typeof cobroVenta === 'function' ? cobroVenta(v) : null,
-    h('div', { class: 'row' }, h('select', { onchange: ev => { const antes = v.estado; v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
+    h('div', { class: 'row' }, h('select', { onchange: ev => { const antes = v.estado; if (ev.target.value === 'Cancelado' && !confirm('¿Cancelar la venta de ' + v.cliente + ' por ' + pesos(v.total) + '? Vuelve el stock y deja de contar en los números.')) { ev.target.value = antes; return; } v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
       h('input', { placeholder: 'Comprobante (nº o link)', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'))));
   if (typeof seccionPagosMP === 'function') seccionPagosMP(app);

@@ -77,6 +77,8 @@ async function subirPdfCotizacion(e, c) {
 
 // guarda la cotización (si no estaba guardada) y pasa el contacto a "Cotización"
 function registrarCotizacion(e, C, r) {
+  const ya = C.id && S.cotizaciones.find(c => String(c.id) === String(C.id));   // "Usar" una cotización guardada: se actualiza, no se duplica
+  if (ya) { Object.assign(ya, JSON.parse(JSON.stringify(C)), { fecha: hoy(), desc: r.desc, total: r.total }); guardar(); cambiar(e.id, { valor_estimado: r.total }); return; }
   S.cotizaciones.push({ ...JSON.parse(JSON.stringify(C)), id: 'c' + Date.now(), empresa_id: e.id, fecha: hoy(), desc: r.desc, total: r.total }); guardar();
   cambiar(e.id, { valor_estimado: r.total }); nota(e.id, 'nota', 'interno', 'Cotización: ' + resumenItems(C.items) + ' — ' + pesos(r.total));
   if (ETAPAS.indexOf(e.etapa) < ETAPAS.indexOf('Cotización')) moverEtapa(POR_ID.get(e.id), 'Cotización');

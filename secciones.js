@@ -19,7 +19,13 @@ const textoSinRaya = t => t.replace(/\n?---\n?/g, '\n\n');
 const soloDigitos = t => String(t || '').replace(/\D/g, '');
 
 /* ---------- hilos (una conversación por empresa, todos los canales) ---------- */
+let HILOS_CACHE = null, RES_VER = 0;   // hilos() se pedía ~6 veces por pantalla: se reusa mientras no cambie nada
 function hilos() {
+  const firma = (seed.mensajes || []).length + ':' + (S.mensajes || []).length + ':' + POR_ID.size + ':' + RES_VER + ':' + ((S.mensajes || []).slice(-1)[0] || {}).id;
+  if (HILOS_CACHE && HILOS_CACHE.firma === firma) return HILOS_CACHE.l;
+  const l = hilosCalc(); HILOS_CACHE = { firma, l }; return l;
+}
+function hilosCalc() {
   const por = new Map();
   for (const m of todosMsgs()) { let l = por.get(m.empresa_id); if (!l) por.set(m.empresa_id, l = []); l.push(m); }
   return [...por].map(([id, l]) => {
@@ -64,7 +70,7 @@ const RAZON = {
 function avisos() {
   const c = CL(), t = hoy(), out = [];
   for (const hl of hilos()) {
-    const e = hl.e; if (!atendible(e)) continue;
+    const e = hl.e; if (!atendible(e) || esMXC(e)) continue;   // las preguntas de MXC no van a Claudio de Recover
     const u = hl.ult, txt = u.resumen || '', pend = /PENDIENTE/.test(txt);
     if (hl.ultDir === 'in' || pend) {
       const p = prioDe(txt), ml = u.canal === 'mercadolibre', compra = ml && /^Compra\b/.test(txt);   // una compra de ML no es "respondió": es una venta nueva
@@ -153,7 +159,13 @@ function claudioGuardar(key) {
   db.from('claudio_estado').upsert({ clave: key, estado: r ? r.est : null, hasta: r && r.hasta ? r.hasta : null, prio: p === undefined ? null : p, actualizado: new Date().toISOString() })
     .then(({ error }) => error && toast('No se guardó en la base: ' + error.message));
 }
-function resolver(key, est, extra) { CL().res[key] = { est, fecha: ahora(), ...extra }; claudioGuardar(key); }
+// al mandar un mensaje desde un aviso: el de cobro vuelve en 3 días si no pagó; el de tarea vencida cierra la tarea
+function cerrarAvisoTrasEnviar(e, key) {
+  if (/^pago:/.test(key)) resolver(key, 'pospuesto', { hasta: sumar(hoy(), 3) });
+  else { resolver(key, 'hecho'); if (/^tarea:/.test(key)) { const t = S.tareas.find(x => 'tarea:' + x.id === key); if (t && !t.hecha) { t.hecha = true; guardar(); } } }
+  trasEnviar(e, key);
+}
+function resolver(key, est, extra) { RES_VER++; CL().res[key] = { est, fecha: ahora(), ...extra }; claudioGuardar(key); }
 
 /* ---------- borradores de Claudio: solo datos confirmados, sin precios ni descuentos en el primer contacto ---------- */
 function borrador(a) {
@@ -232,7 +244,7 @@ function registrarEnvio(e, canal, texto, key) {
   if (bloqueada(e)) return toast('Está en No contactar');
   nota(e.id, canal, 'out', 'Mandado: ' + textoSinRaya(texto).replace(/\n+/g, ' ').slice(0, 160));
   cambiar(e.id, { ultimo_contacto: ahora() });
-  if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+  if (key) cerrarAvisoTrasEnviar(e, key);
   toast('Registrado en el historial');
 }
 
@@ -383,7 +395,7 @@ async function enviarML(e, ta, key, boton) {
       VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
       S.mensajes.push(loc);
     }
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) {
@@ -460,7 +472,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
       agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || (plantilla ? plantilla.texto : texto).slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
@@ -480,7 +492,7 @@ async function enviarMeta(e, canal, ta, key, boton) {
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id)))
       agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal, direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
@@ -494,8 +506,9 @@ async function mandarMail(e, asunto, texto) {
   if (!j.ok) throw new Error(j.error || 'No se pudo mandar el mail');
   const fila = { empresa_id: e.id, canal: 'mail', direccion: 'out', fecha: ahora(), resumen: ('Asunto: ' + (j.asunto || asunto) + ' · ' + texto).replace(/\s+/g, ' ').slice(0, 300), cuerpo: texto.slice(0, 4000), origen: 'crm-mail', externo_id: j.externo_id || null, historico: false };
   const ins = await db.from('mensajes').insert(fila).select('id').single();
+  if (ins.error && ins.error.code !== '23505') toast('El mail salió, pero no pude anotarlo: ' + ins.error.message + ' (se reintenta)');
   const loc = { id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mail', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id };
-  if (!ins.data) VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba (lo trajo la sincronización) o no se pudo anotar: no subir copia
+  if (!ins.data && ins.error && ins.error.code === '23505') VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba en la base: no subir copia (si falló por otra cosa, la sincronización lo reintenta)
   if (!S.mensajes.some(m => String(m.id) === String(loc.id))) S.mensajes.push(loc);   // la sincronización en vivo pudo traerlo antes
   cambiar(e.id, { ultimo_contacto: ahora() });
 }
@@ -504,7 +517,7 @@ async function enviarMail(e, ta, key, boton) {
   boton.disabled = true;
   try {
     await mandarMail(e, (ta._asunto && ta._asunto()) || 'Recover', texto);
-    if (key) { resolver(key, 'hecho'); trasEnviar(e, key); }
+    if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Mail enviado a ' + e.email); ruta();
   } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + err.message); }
@@ -520,7 +533,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   const asuntoI = h('input', { type: 'text', 'aria-label': 'Asunto del mail', placeholder: 'Asunto', value: ta._asuntoInicial || 'Recover' });
   ta._asunto = () => asuntoI.value.trim() || 'Recover';
   const aviso = h('small', { class: 'directo' });
-  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : directoMail() ? ' Enviar mail' : ' Copiar texto'); asuntoI.hidden = canal.value !== 'mail'; aviso.textContent = directoMail() ? 'Se manda directo desde el Gmail de Recover a ' + e.email + ', sin abrir tu correo.' : (canal.value === 'instagram' && !directoMeta()) ? 'Instagram no deja mandar el primer mensaje desde afuera de su app: se copia el texto y se abre el chat. Cuando te responda, ya podés contestarle desde acá.' : directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
+  const pintar = () => { enviar.replaceChildren(ico('next', 18), directoML() ? ' Enviar por Mercado Libre' : directoWA() ? ' Enviar por WhatsApp' : directoMeta() ? ' Enviar por ' + CANALES[canal.value][0] : directoMail() ? ' Enviar mail' : ' Copiar texto'); asuntoI.hidden = canal.value !== 'mail'; aviso.textContent = directoMail() ? 'Se manda directo desde el Gmail de Recover a ' + e.email + ', sin abrir tu correo.' : (canal.value === 'instagram' && !directoMeta()) ? 'Instagram no deja mandar el primer mensaje desde afuera de su app: se prepara el texto acá para que lo copies (no se abre ninguna app). Cuando te responda, ya podés contestarle desde acá.' : directoMeta() ? 'Se manda directo por ' + CANALES[canal.value][0] + ', sin salir del CRM. Solo se puede responder dentro de las 24 h desde el último mensaje del cliente.' : directoML() ?'Se manda directo a Mercado Libre, sin salir del CRM.' : directoWA() ? 'Se manda directo por WhatsApp, sin salir del CRM. Dentro de las 24 h desde que el cliente escribió va texto libre; fuera de esa ventana te ofrece plantillas.' : ''; };
   let espera = null;                    // envío directo en cuenta regresiva (se puede deshacer)
   const cancelarEspera = msg => { if (!espera) return; clearInterval(espera.t); espera = null; ta.disabled = false; canal.disabled = false; conf.replaceChildren(); pintar(); if (msg) toast(msg); };
   const directo = () => directoML() ? () => enviarML(e, ta, key, enviar) : directoWA() ? () => enviarWA(e, ta, key, enviar) : directoMeta() ? () => enviarMeta(e, canal.value, ta, key, enviar) : directoMail() ? () => enviarMail(e, ta, key, enviar) : null;
@@ -647,7 +660,7 @@ function vHilo(app, id) {
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card' }, ta));
   else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). Los demás canales abren la app con el texto y te preguntan si lo mandaste.')));
+    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo. Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
 }
 
 /* mails */
@@ -678,7 +691,7 @@ async function asignarMail(f, e) {
   if (del.error) toast('Se asignó, pero no pude limpiar la lista: ' + del.error.message);
   const extra = [...(e.emails_extra || [])]; if (e.email !== f.contraparte && !extra.includes(f.contraparte)) extra.push(f.contraparte);
   cambiar(e.id, { emails_extra: extra }, ['emails_extra']);
-  S.mensajes.push({ id: ins.data.id, empresa_id: e.id, canal: 'mail', direccion: dir, fecha: f.fecha, resumen });
+  S.mensajes.push({ id: ins.data.id, empresa_id: e.id, canal: 'mail', direccion: dir, fecha: fechaCorta(f.fecha), resumen });
   S.sinAsignar = S.sinAsignar.filter(x => x.id !== f.id);
   toast('Asignado a ' + e.nombre); ruta();
 }
@@ -839,7 +852,7 @@ function franjaClaudio() {
 }
 
 /* ---------- Fase 6: prospección (cola del día, embudo, respuesta por rubro). No envía nada solo: cada contacto lo mandás vos. ---------- */
-const TOPE_IG = 15, TOPE_MAIL = 95;
+const TOPE_IG = 15, TOPE_MAIL = 40;   // 40: tope diario de mails que manda el CRM (MAIL_TOPE_DIA en Apps Script)
 let prospRubro = '', prospCanal = 'todos';
 /* Textos de primer contacto por rubro (oferta-gimnasios.md y mensajes-nuevos-rubros.md, aprobados por el usuario el 2/12). Solo estos rubros tienen texto; el resto se escribe desde la ficha. */
 const nomCorto = e => {   // saludo limpio: sin emojis, sin notas entre paréntesis ni bios largas (se corta en " | ", " - " o " (")
@@ -887,10 +900,13 @@ function canalesTrabajados() {
   return s;
 }
 const respondio = e => ['Respondió', 'Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'].includes(e.etapa);
-const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0;
+let CONT_CACHE = null;   // empresas a las que ya les escribimos (cualquier canal)
+const conMensajeOut = () => { const ms = todosMsgs(), firma = ms.length; if (CONT_CACHE && CONT_CACHE.firma === firma) return CONT_CACHE.set;
+  const s = new Set(); for (const m of ms) if (m.empresa_id != null && dirEf(m) === 'out') s.add(m.empresa_id); CONT_CACHE = { firma, set: s }; return s; };
+const contactado = e => e.etapa !== 'Lead' || !!e.primer_contacto || (e.toques || 0) > 0 || conMensajeOut().has(e.id);
 const canalFrio = e => (e.email && !e.mail_invalido) ? 'mail' : e.instagram ? 'instagram' : (e.telefono && e.telefono_tipo === 'movil' && !e.sin_whatsapp) ? 'whatsapp' : null;
 function vProspeccion(app) {
-  const base = EMP.filter(e => atendible(e) && !e.cliente);
+  const base = EMP.filter(e => atendible(e) && !e.cliente && !(e.etiquetas || []).includes('embajador'));
   const sombra = canalesTrabajados(), esSombra = e => clavesCanal(e).some(k => sombra.has(k));
   const sinTocar = base.filter(e => e.etapa === 'Lead' && !contactado(e)), leads = sinTocar.filter(e => !esSombra(e)), ocultos = sinTocar.length - leads.length;
   const cont = base.filter(contactado), resp = cont.filter(respondio);

@@ -87,7 +87,7 @@ function tarjetaSeg(e, H, sugerido) {
   nt.addEventListener('keydown', ev => { if (ev.key === 'Enter') anotar(); });
   card.append(h('div', { class: 'row' }, pos, etapa), h('div', { class: 'row' }, nt, h('button', { class: 'sec', onclick: anotar }, 'Anotar')),
     h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/hilo/' + e.id }, 'Conversación'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar'),
-      h('button', { class: 'sec', onclick: () => toggleSeguimiento(e) }, 'Quitar')));
+      h('button', { class: 'sec', onclick: () => { if (confirm('¿Sacar a ' + e.nombre + ' del seguimiento especial?')) toggleSeguimiento(e); } }, 'Quitar')));
   return card;
 }
 
