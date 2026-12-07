@@ -261,3 +261,5 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 /* Tema claro: contraste (mejora 13) */
 :root[data-theme=light] #tit{color:#8fd3ff}
 :root[data-theme=light] .chip.mxc{color:#5b33c0;background:rgba(124,58,237,.1);border-color:rgba(91,51,192,.35)}
+:root[data-theme=light] #lateral .marca{background:linear-gradient(160deg,#0b2a55,#0d4a80);border-color:rgba(11,42,85,.4)}
+:root[data-theme=light] #lateral .marca small{color:#8fd3ff}
