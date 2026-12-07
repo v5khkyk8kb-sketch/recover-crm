@@ -443,12 +443,12 @@ function vEmpresa(app, id) {
   app.append(h('h3', {}, 'Notas'), h('div', { class: 'card' }, ta, h('button', { class: 'sec', onclick: () => { cambiar(e.id, { notas: ta.value }); toast('Guardado'); } }, 'Guardar notas')));
   // tareas
   const mias = S.tareas.filter(t => t.empresa_id === e.id && !t.hecha);
-  const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)' }), tf = h('input', { type: 'date', value: sumar(hoy(), 1) }), ty = h('select', {}, TIPOS.map(x => h('option', { value: x }, x)));
+  const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button:last-of-type').click(); } } }), tf = h('input', { type: 'date', value: sumar(hoy(), 1) }), ty = h('select', {}, TIPOS.map(x => h('option', { value: x }, x)));
   app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row' }, tf, ty),
-    h('button', { onclick: () => { if (!tt.value.trim()) return; if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value }); ruta(); } }, 'Agregar')));
+    h('button', { onclick: () => { if (!tt.value.trim()) { toast('Escribí la tarea primero'); return tt.focus(); } if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value }); ruta(); } }, 'Agregar')));
   // historial: una sola línea de tiempo (mensajes, notas, cotizaciones, ventas y tareas hechas)
-  const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)' }), rc = h('select', {}, ['telefono', 'whatsapp', 'instagram', 'mail', 'nota'].map(x => h('option', { value: x }, x)));
-  app.append(h('h3', {}, 'Historial'), h('div', { class: 'card' }, h('div', { class: 'row' }, rc, rn), h('button', { class: 'sec', onclick: () => { if (rn.value.trim()) { nota(e.id, rc.value, 'interno', rn.value.trim()); cambiar(e.id, { ultimo_contacto: ahora() }); ruta(); } } }, 'Agregar al historial')),
+  const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button').click(); } } }), rc = h('select', {}, ['telefono', 'whatsapp', 'instagram', 'mail', 'nota'].map(x => h('option', { value: x }, x)));
+  app.append(h('h3', {}, 'Historial'), h('div', { class: 'card' }, h('div', { class: 'row' }, rc, rn), h('button', { class: 'sec', onclick: () => { if (!rn.value.trim()) { toast('Escribí qué pasó primero'); return rn.focus(); } nota(e.id, rc.value, 'interno', rn.value.trim()); cambiar(e.id, { ultimo_contacto: ahora() }); toast('Agregado al historial'); ruta(); } }, 'Agregar al historial')),
     lineaTiempo(e),
     e.historial_resumen ? h('div', { class: 'card' }, h('small', {}, 'Resumen del CRM anterior'), h('div', {}, e.historial_resumen)) : '');
 }
@@ -722,7 +722,7 @@ function vMas(app) {
   }
   app.append(h('h2', {}, 'Informe de migración'), h('div', { class: 'card' }, h('pre', {}, seed.informe)));
   app.append(h('h2', {}, 'Registro de actividad'), h('div', { class: 'card' }, S.auditoria.length ? S.auditoria.slice(-25).reverse().map(a => h('div', {}, h('small', {}, a.cuando + ' · ' + a.accion + ' #' + a.id + ' · ' + a.cambios.join(', ')))) : h('small', {}, 'Todavía no hiciste cambios.')));
-  if (db) return app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Conectado a la base (Supabase): lo que cambiás se ve en la PC y en el celular.'), h('button', { class: 'sec', onclick: async () => { await db.auth.signOut(); location.reload(); } }, 'Cerrar sesión')));
+  if (db) return app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Conectado a la base (Supabase): lo que cambiás se ve en la PC y en el celular.'), h('button', { class: 'sec', onclick: async () => { if (!confirm('¿Cerrar sesión en este dispositivo? Vas a tener que volver a entrar con tu mail.')) return; await db.auth.signOut(); location.reload(); } }, ico('logout', 18), ' Cerrar sesión')));
   app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Modo local: tus cambios se guardan solo en este navegador. Para usarlo desde el celular y con ayudante hay que conectar la base (Supabase).'),
     h('button', { class: 'bad', onclick: () => { if (confirm('Esto borra TUS cambios locales y vuelve a los datos migrados. ¿Seguro?')) { localStorage.removeItem(KEY); location.reload(); } } }, 'Borrar mis cambios locales')));
 }

@@ -324,7 +324,7 @@ function mlObjetivo(e) {
 async function enviarML(e, ta, key, boton) {
   const obj = mlObjetivo(e), texto = ta.value.trim();
   if (!obj) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
-  if (!texto) return toast('Escribí la respuesta primero');
+  if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   boton.disabled = true;
   try {
     const tokenSes = await tokenSesion();
@@ -405,7 +405,7 @@ function dialogoPlantillaWA(e) {
 }
 async function enviarWA(e, ta, key, boton, plantilla) {
   const texto = ta.value.trim();
-  if (!plantilla && !texto) return toast('Escribí la respuesta primero');
+  if (!plantilla && !texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   const que = plantilla ? 'la plantilla "' + plantilla.nombre + '":\n\n' + plantilla.texto : ':\n\n' + texto;
   boton.disabled = true;
   try {
@@ -432,7 +432,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
 const hayMeta = (e, canal) => !!(e.campos && e.campos['meta_' + canal + '_id']);
 async function enviarMeta(e, canal, ta, key, boton) {
   const texto = ta.value.trim(), nom = CANALES[canal][0];
-  if (!texto) return toast('Escribí la respuesta primero');
+  if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   boton.disabled = true;
   try {
     const tokenSes = await tokenSesion();
@@ -462,7 +462,7 @@ async function mandarMail(e, asunto, texto) {
   cambiar(e.id, { ultimo_contacto: ahora() });
 }
 async function enviarMail(e, ta, key, boton) {
-  const texto = ta.value.trim(); if (!texto) return toast('Escribí el mail primero');
+  const texto = ta.value.trim(); if (!texto) return (ta.focus(), toast('Escribí el mail primero'));
   boton.disabled = true;
   try {
     await mandarMail(e, (ta._asunto && ta._asunto()) || 'Recover', texto);
@@ -490,7 +490,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
     const fn = directo();
     if (fn) {
       if (espera) { const go = espera.fn; cancelarEspera(); return go(); }          // segundo toque: mandar ya
-      if (!ta.value.trim()) return toast('Escribí la respuesta primero');
+      if (!ta.value.trim()) return (ta.focus(), toast('Escribí la respuesta primero'));
       const nombreCanal = directoML() ? 'Mercado Libre' : directoMail() ? 'mail (' + e.email + ')' : CANALES[canal.value][0];
       let s = 5; const cuenta = h('b', {}, String(s));
       espera = { fn, t: setInterval(() => {
@@ -503,7 +503,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
         h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => cancelarEspera('Envío cancelado: el texto sigue acá') }, 'Deshacer'))));
       return;
     }
-    if (!ta.value.trim()) return toast('Escribí la respuesta primero');
+    if (!ta.value.trim()) return (ta.focus(), toast('Escribí la respuesta primero'));
     const hay = { whatsapp: !!e.telefono, instagram: !!e.instagram, mail: !!e.email, mercadolibre: true, facebook: true }[canal.value];
     abrirCanal(e, canal.value, ta.value, ta._asunto && ta._asunto()); if (!hay) return;
     conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status' }, h('div', {}, 'Se abrió ' + CANALES[canal.value][0] + ' con tu respuesta. ¿Ya la mandaste?'),
