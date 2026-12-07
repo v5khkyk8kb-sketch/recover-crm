@@ -65,12 +65,12 @@ function seccionPagosMP(app) {
   app.append(h('h3', {}, 'Pagos de Mercado Pago'), h('small', { class: 'directo' }, 'Entran solos cada 15 minutos (y al instante cuando pagan un link del CRM). Los que no vienen de un link se asignan a su venta acá.'), h('div', { class: 'row' }, revisar), zona);
   (async () => {
     if (!PAGOS_MP) {
-      const { data, error } = await db.from('pagos_mp').select('id,estado,monto,comision,pagador,descripcion,metodo,aprobado,fecha,venta_id').order('fecha', { ascending: false }).limit(40);
+      const { data, error } = await db.from('pagos_mp').select('id,estado,monto,comision,pagador,descripcion,metodo,aprobado,fecha,venta_id,origen').order('fecha', { ascending: false }).limit(80);
       if (error) return zona.replaceChildren(h('div', { class: 'banner bad' }, /does not exist|schema cache/i.test(error.message) ? 'Falta correr db/conexiones/21-ganancia-y-mercadopago.sql.' : error.message));
-      PAGOS_MP = data || [];
+      PAGOS_MP = (data || []).filter(p => p.origen !== 'mercadolibre').slice(0, 40);   // las ventas de Mercado Libre también pasan por MP: esas ya entran por la sincronización de ML
     }
     if (!document.body.contains(zona)) return;
-    if (!PAGOS_MP.length) return zona.replaceChildren(vacio('Todavía no hay pagos de Mercado Pago. Si ya conectaste la cuenta, tocá "Revisar pagos ahora".', 'cash'));
+    if (!PAGOS_MP.length) return zona.replaceChildren(vacio('Todavía no hay pagos de links del CRM ni transferencias por Mercado Pago (los de Mercado Libre se ven en sus ventas).', 'cash'));
     const pendientes = S.ventas.filter(v => v.estado === 'Falta pago' && typeof v.id === 'number');
     const EST = { approved: 'aprobado', pending: 'pendiente', in_process: 'en proceso', rejected: 'rechazado', refunded: 'devuelto', cancelled: 'cancelado', charged_back: 'contracargo' };
     zona.replaceChildren(...PAGOS_MP.map(p => {
