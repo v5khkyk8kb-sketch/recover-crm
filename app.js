@@ -358,6 +358,7 @@ function vContactos(app) {
   function lista() {
     const r = filtrar().sort((a, b) => (a.prioridad || 'Z').localeCompare(b.prioridad || 'Z') || a.nombre.localeCompare(b.nombre));
     guardarFiltros(); out.replaceChildren(...r.slice(0, pag * LIM).map(tarjeta));
+    if (!r.length) out.append(vacio('Ningún contacto con estos filtros.', 'users', h('button', { class: 'sec', onclick: () => { S.filtros = {}; guardar(); ruta(); } }, 'Limpiar filtros')));
     cont.textContent = r.length + ' contactos';
     if (r.length > pag * LIM) out.append(h('button', { class: 'sec', onclick: () => { pag++; lista(); } }, 'Ver más'));
     lista.actual = r;
@@ -391,7 +392,7 @@ function escribirDesdeFicha(e) {
   ta.focus(); lugar.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function vEmpresa(app, id) {
-  const e = POR_ID.get(+id); if (!e) return app.append(h('p', { class: 'vacio' }, 'No encontré esa empresa'));
+  const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré esa empresa (puede que se haya fusionado con otra).', 'search', irA('#/contactos', 'Buscar en Contactos', false)));
   app.append(volver('#/contactos', 'Contactos'), h('h2', {}, e.nombre), h('div', {}, chips(e)));
   if (e.no_contactar) app.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || 'sin motivo') + (e.no_contactar_fecha ? ' (' + e.no_contactar_fecha + ')' : ''), h('br'),
     'No se generan seguimientos ni envíos para esta empresa.')));
@@ -541,7 +542,7 @@ ${r.desc ? `<p>Subtotal: ${pesos(r.bruto)}<br>Descuento por volumen (${r.desc}%)
 }
 function vCotizar(app, arg) {
   const [id, qs] = (arg || '').split('?'), e = POR_ID.get(+id);
-  if (!e) return app.append(h('p', { class: 'vacio' }, 'No encontré esa empresa'));
+  if (!e) return app.append(vacio('No encontré esa empresa.', 'search', irA('#/contactos', 'Buscar en Contactos', false)));
   const previa = qs && S.cotizaciones.find(c => String(c.id) === new URLSearchParams(qs).get('c'));
   const C = previa ? JSON.parse(JSON.stringify(previa)) : { items: [{ c: 'PIS-PRE', q: 1 }], desc: '', entrega: ENTREGAS[0], pago: PAGOS[0], nota: '' };
   app.append(volver('#/empresa/' + e.id, e.nombre), h('h2', {}, 'Cotizar'));
@@ -612,7 +613,7 @@ function vVentas(app) {
     kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago')));
   app.append(graficoVentas(act));
   app.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
-  if (!S.ventas.length) app.append(h('p', { class: 'vacio' }, 'Todavía no hay ventas. Se registran desde la ficha → Cotizar.'));
+  if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   S.ventas.slice().reverse().forEach(v => app.append(h('div', { class: 'card' },
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
@@ -660,7 +661,7 @@ function vTareas(app, arg) {
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Agenda'),
     h('a', { class: 'btn ' + (arg ? 'sec' : ''), href: '#/tareas' }, 'Lista'), h('a', { class: 'btn ' + (arg ? '' : 'sec'), href: '#/tareas/' + hoy().slice(0, 7) }, 'Mes')));
   if (arg) return vMes(app, arg, pend);
-  if (!pend.length) app.append(h('p', { class: 'vacio' }, 'Sin tareas pendientes'));
+  if (!pend.length) app.append(vacio('Sin tareas pendientes. Las que agendes desde una ficha aparecen acá.', 'calendar', irA('#/claudio', 'Ver qué propone Claudio')));
   let ult = null;
   pend.forEach(t => { const g = !t.vence ? 'Sin fecha' : t.vence < hoy() ? 'Vencidas' : t.vence === hoy() ? 'Hoy' : fmtF(t.vence);
     if (g !== ult) { app.append(h('h3', {}, g)); ult = g; } app.append(tareaFila(t)); });

@@ -43,8 +43,10 @@ function ico(nombre, tam = 20, extra = '') {
   return document.importNode(doc.documentElement, true);
 }
 const volver = (href, texto) => h('a', { class: 'volver', href }, ico('back', 16), ' ', texto);
-const vacio = (texto, icono = 'inbox', accion) => h('div', { class: 'vacio' }, ico(icono, 28), h('p', {}, texto), accion || null);
-function esqueleto(n = 4) { return h('div', { class: 'esq', 'aria-busy': 'true', role: 'status', 'aria-label': 'Cargando' }, [...Array(n)].map(() => h('div', { class: 'esq-b' }))); }
+// estado vacío: dibujo (ícono en un círculo con anillos), texto y una acción sugerida (botón o link)
+const vacio = (texto, icono = 'inbox', accion) => h('div', { class: 'vacio' }, h('div', { class: 'vacio-dib', 'aria-hidden': 'true' }, ico(icono, 30)), h('p', {}, texto), accion ? h('div', { class: 'vacio-acc' }, accion) : null);
+const irA = (href, texto, sec = true) => h('a', { class: 'btn' + (sec ? ' sec' : ''), href }, texto);
+function esqueleto(n = 4, clase = '') { return h('div', { class: 'esq ' + clase, 'aria-busy': 'true', role: 'status', 'aria-label': 'Cargando' }, [...Array(n)].map(() => h('div', { class: 'esq-b' }))); }
 const saludo = () => { const hh = new Date().getHours(); return hh < 12 ? 'Buen día' : hh < 20 ? 'Buenas tardes' : 'Buenas noches'; };
 const fechaLarga = () => new Date().toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long' });
 

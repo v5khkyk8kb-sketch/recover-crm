@@ -285,7 +285,7 @@ function vClaudio(app) {
   app.append(h('details', { class: 'card' }, h('summary', {}, 'Qué nunca resuelve solo'), h('small', {}, 'Reembolsos, garantías y cambios, temas médicos o contraindicaciones, temas legales y descuentos mayores al 20%: siempre te los deriva. Precios, stock y plazos solo los dice si están confirmados.')));
   const filtro = location.hash.split('/')[2], lista = filtro != null && filtro !== '' ? av.filter(a => a.p === +filtro) : av;
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Para resolver' + (filtro ? ' · ' + NOM_P[+filtro] : '')), filtro ? h('a', { class: 'btn sec', href: '#/claudio' }, 'Ver todos') : null));
-  if (!lista.length) app.append(vacio('Nada pendiente', 'check'));
+  if (!lista.length) app.append(vacio('Nada pendiente: todo al día.', 'check', irA('#/bandeja', 'Ir a la Bandeja')));
   lista.slice(0, 40).forEach(a => app.append(tarjetaAviso(a)));
   if (lista.length > 40) app.append(h('p', { class: 'vacio' }, `Mostrando 40 de ${lista.length}. Resolvé los de arriba y aparecen los siguientes.`));
 }
@@ -379,7 +379,7 @@ function dialogoPlantillaWA(e) {
     const previo = document.activeElement;
     const teclaEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrar(null); } };
     const cerrar = v => { document.removeEventListener('keydown', teclaEsc, true); fondo.remove(); previo && previo.focus && previo.focus(); resolver(v); };
-    const caja = h('div', { class: 'modal-wa-caja', tabindex: '-1' }, h('p', {}, 'Cargando plantillas…'));
+    const caja = h('div', { class: 'modal-wa-caja', tabindex: '-1' }, esqueleto(3));
     fondo.append(caja); document.body.append(fondo); document.addEventListener('keydown', teclaEsc, true); caja.focus();
     let lista;
     try { lista = await plantillasWA(); } catch (err) { caja.replaceChildren(h('div', { class: 'banner bad' }, err.message), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
@@ -535,7 +535,7 @@ function tarjetaAviso(a) {
 /* rama: recorrido de un cliente con lo que sigue según responda */
 const ORDEN = ['Lead', 'Contactado', 'Respondió', 'Catálogo enviado', 'Oferta enviada', 'Cotización', 'Visita/Demo', 'Ganado'];
 function vRama(app, id) {
-  const e = POR_ID.get(+id); if (!e) return app.append(h('p', { class: 'vacio' }, 'No encontré el cliente'));
+  const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré el cliente.', 'search', irA('#/claudio', 'Volver a Claudio', false)));
   const hl = hilos().find(x => x.e.id === e.id), idx = ORDEN.indexOf(e.etapa), perdido = e.etapa === 'Perdido';
   app.append(volver('#/hilo/' + e.id, 'Conversación'), h('h2', {}, 'Rama de ' + e.nombre), h('div', {}, chips(e)));
   const paso = (nombre, est, detalle) => h('div', { class: 'paso ' + est }, h('b', {}, est === 'hecho' ? ico('check', 16) : null, est === 'hecho' ? ' ' : '', nombre), detalle && h('small', {}, detalle));
@@ -571,7 +571,7 @@ function listaHilos(sel) {
     info.textContent = l.length + ' conversaciones';
     listaHilos.actual = l;
     lista.replaceChildren();
-    if (!l.length) lista.append(h('p', { class: 'vacio' }, 'Sin conversaciones con este filtro'));
+    if (!l.length) lista.append(vacio(bandQ || bandSolo || bandCanal !== 'todos' ? 'Sin conversaciones con este filtro.' : 'Todavía no hay conversaciones.', 'inbox', (bandQ || bandSolo || bandCanal !== 'todos') && h('button', { class: 'sec', onclick: () => { bandCanal = 'todos'; bandQ = ''; bandSolo = false; bandPag = 1; ruta(); } }, 'Ver todas')));
     const iSel = l.findIndex(x => x.e.id === sel); if (iSel >= bandPag * POR_PAG) bandPag = Math.ceil((iSel + 1) / POR_PAG);   // la abierta siempre visible (j/k)
     l.slice(0, bandPag * POR_PAG).forEach(x => lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
       h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre, esMXC(x.e) && h('span', { class: 'chip mxc' }, 'MXC')), h('small', {}, hace(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
@@ -591,7 +591,7 @@ const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' +
 const PLANTILLAS = { 'Catálogo': 'Te paso el catálogo con los precios 🙌', 'Seguimiento': 'Hola! ¿Pudieron ver el catálogo? Si quieren les armo un presupuesto sin compromiso',
   'Visita': 'Si querés podés ver los saunas en el Animal Club El Pinar (Av. Giannattasio 5288), de lunes a viernes de 8 a 15 h. ¿Te queda bien algún día?', 'Gracias': 'Gracias! Cualquier cosa me escribís 🙌' };
 function vHilo(app, id) {
-  const e = POR_ID.get(+id); if (!e) return app.append(h('p', { class: 'vacio' }, 'No encontré la conversación'));
+  const e = POR_ID.get(+id); if (!e) return app.append(vacio('No encontré la conversación.', 'message', irA('#/bandeja', 'Volver a la Bandeja', false)));
   const wrap = h('div', { class: 'dos' }), der = h('div', { class: 'der' });
   wrap.append(listaHilos(e.id), der); app.append(wrap);
   const hl = hilos().find(x => x.e.id === e.id), msgs = hl ? [...hl.msgs].reverse() : [], blq = bloqueada(e);
@@ -603,7 +603,7 @@ function vHilo(app, id) {
   const av = avisos().find(a => a.emp === e.id && a.tipo !== 'Tarea vencida');
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
-  const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : h('p', { class: 'vacio' }, 'Sin mensajes todavía'));
+  const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
   der.append(caja); requestAnimationFrame(() => { caja.scrollTop = caja.scrollHeight; });   // lo último que dijo el cliente, a la vista
   const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
   const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
@@ -667,7 +667,7 @@ function vMails(app, arg) {
   const lista = tab === 'respuestas' ? recib.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(m => fila(m))
     : tab === 'sinrespuesta' ? sinResp.map(i => { const m = enviados.filter(x => x.empresa_id === i).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]; return fila(m, 'sin respuesta ' + hace(m.fecha)); })
     : enviados.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(m => fila(m));
-  if (!lista.length) app.append(h('p', { class: 'vacio' }, 'Nada para mostrar'));
+  if (!lista.length) app.append(vacio('No hay mails acá todavía.', 'mail'));
   lista.slice(0, 60).forEach(x => app.append(x));
   if (lista.length > 60) app.append(h('p', { class: 'vacio' }, `Mostrando 60 de ${lista.length}`));
   app.append(h('small', {}, 'Gmail está conectado: el Apps Script de la cuenta de banerasdeportistas sincroniza los mails con el CRM cada hora y los asigna por mail exacto.'));
@@ -684,13 +684,13 @@ function vInstagram(app) {
   app.append(h('h3', {}, 'DMs por día (últimos 14)'), h('div', { class: 'card' }, dias14.map(d => { const n = por[d] || 0; return h('div', { class: 'barra' }, h('small', {}, fmtF(d).slice(0, 5)), h('div', { class: 'tira' }, h('i', { class: n > ALTO ? 'mal' : n > LIM ? 'ojo' : '', style: 'width:' + Math.round(n / max * 100) + '%' })), h('small', {}, n)); }),
     h('small', {}, 'Instagram limita los DMs en frío: más de ~15 a 20 por día arriesga la cuenta. Rojo = te pasaste.')));
   app.append(h('h3', {}, 'Respondieron por Instagram'), ...(resp.length ? resp.slice(0, 10).map(x => h('a', { class: 'card item', href: '#/hilo/' + x.e.id }, h('b', {}, x.e.nombre), h('small', {}, (x.ult.resumen || '').slice(0, 90)))) : [h('p', { class: 'vacio' }, 'Nadie esperando')]));
-  const zona = h('div', { 'aria-live': 'polite' }, h('p', { class: 'vacio' }, 'Cargando publicaciones…'));
+  const zona = h('div', { 'aria-live': 'polite' }, esqueleto(6, 'grilla'));
   app.append(h('h3', {}, 'Publicaciones y métricas'), zona);
   cargarMetricasIG(zona);
 }
 /* Fase 4: publicaciones y métricas de Instagram desde la Edge Function instagram-metricas (solo lectura). */
 async function cargarMetricasIG(zona) {
-  const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando publicaciones…')); cargarMetricasIG(zona); } }, 'Reintentar'));
+  const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(esqueleto(6, 'grilla')); cargarMetricasIG(zona); } }, 'Reintentar'));
   if (!db || !CFG.igUrl) return falla('Las métricas necesitan la base conectada.');
   try {
     const tokenSes = await tokenSesion();
@@ -711,7 +711,7 @@ async function cargarMetricasIG(zona) {
       h('div', { class: 'kpis' }, kpi(n(j.cuenta.seguidores), 'seguidores'), kpi(n(j.cuenta.publicaciones), 'publicaciones'), kpi(n(prom('likes')), 'likes promedio (últimas ' + ps.length + ')'), kpi(n(prom('comentarios')), 'comentarios promedio')),
       conIns ? null : h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'El alcance y los guardados no están disponibles: el token de Meta no tiene el permiso instagram_manage_insights. Likes, comentarios y seguidores sí.')),
       mejor ? h('div', { class: 'card' }, h('small', {}, 'La que mejor anduvo'), h('b', {}, (mejor.texto || '(sin texto)').slice(0, 120)), h('small', {}, '♥ ' + n(mejor.likes) + ' · 💬 ' + n(mejor.comentarios))) : null,
-      h('div', { class: 'ig-grid' }, ps.length ? ps.map(tarjeta) : [h('p', { class: 'vacio' }, 'Todavía no hay publicaciones.')]),
+      h('div', { class: 'ig-grid' }, ps.length ? ps.map(tarjeta) : [vacio('Todavía no hay publicaciones.', 'instagram')]),
       h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min')].filter(Boolean));
   } catch (err) { falla(err.message || String(err)); }
 }
@@ -722,8 +722,8 @@ function conectar(nombre, pasos, fase) {
 /* meta ads: no hay datos reales todavía, no se inventan */
 let adsDias = 30;
 function vMeta(app) {
-  const zona = h('div', { 'aria-live': 'polite' }, h('p', { class: 'vacio' }, 'Cargando campañas…'));
-  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { adsDias = +ev.target.value; zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando campañas…')); cargarAds(zona); } }, [7, 14, 30, 90].map(d => h('option', { value: d, selected: d === adsDias }, 'Últimos ' + d + ' días')));
+  const zona = h('div', { 'aria-live': 'polite' }, esqueleto(4));
+  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { adsDias = +ev.target.value; zona.replaceChildren(esqueleto(4)); cargarAds(zona); } }, [7, 14, 30, 90].map(d => h('option', { value: d, selected: d === adsDias }, 'Últimos ' + d + ' días')));
   const porAd = EMP.filter(e => e.campos && e.campos.anuncio), ganadasAd = porAd.filter(e => e.etapa === 'Ganado').length;
   const grupos = {}; porAd.forEach(e => { const a = e.campos.anuncio, k = a.titulo || ('Anuncio ' + a.ad_id); (grupos[k] = grupos[k] || []).push(e); });
   const tarjetaAd = h('div', { class: 'card' }, h('b', {}, 'Clientes que llegaron por anuncios (según el CRM)'),
@@ -735,7 +735,7 @@ function vMeta(app) {
   cargarAds(zona);
 }
 async function cargarAds(zona) {
-  const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(h('p', { class: 'vacio' }, 'Cargando campañas…')); cargarAds(zona); } }, 'Reintentar'));
+  const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(esqueleto(4)); cargarAds(zona); } }, 'Reintentar'));
   if (!db || !CFG.adsUrl) return falla('Las campañas necesitan la base conectada.');
   try {
     const tokenSes = await tokenSesion();
@@ -757,7 +757,7 @@ async function cargarAds(zona) {
       j.por_dia.length ? h('h3', {}, 'Gasto por día') : null,
       j.por_dia.length ? h('div', { class: 'card' }, j.por_dia.slice(-30).map(d => h('div', { class: 'barra pl' }, h('small', {}, fmtF(d.fecha).slice(0, 5)), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(d.gasto / maxDia * 100) + '%' })), h('small', {}, plata(d.gasto))))) : null,
       h('h3', {}, 'Campañas'),
-      ...(j.campanas.length ? j.campanas.map(fila) : [h('p', { class: 'vacio' }, 'No hubo gasto en este período.')]),
+      ...(j.campanas.length ? j.campanas.map(fila) : [vacio('No hubo gasto en este período. Probá con más días arriba.', 'megaphone')]),
       h('small', {}, 'Actualizado ' + new Date(j.actualizado).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit' }) + ' · se guarda 5 min. Los resultados salen de lo que Meta registra: conversaciones de mensajes iniciadas y leads.')].filter(Boolean));
   } catch (err) { falla(err.message || String(err)); }
 }
@@ -866,7 +866,7 @@ function vProspeccion(app) {
   const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
     .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
-  if (!cola.length) app.append(vacio('No hay leads con ese filtro y un canal para contactarlos.'));
+  if (!cola.length) app.append(vacio('No hay leads con ese filtro y un canal para contactarlos.', 'search'));
   cola.forEach(e => { const c = canalFrio(e);
     app.append(h('div', { class: 'card' },
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/empresa/' + e.id }, h('b', {}, e.nombre), h('small', {}, [e.rubro, lugar(e)].filter(Boolean).join(' · '))), e.prioridad ? h('span', { class: 'chip' }, 'Prio ' + e.prioridad) : null, h('span', { class: 'chip' + (c === 'whatsapp' ? ' nc' : '') }, (CANALES[c] || [c])[0])),
@@ -876,7 +876,7 @@ function vProspeccion(app) {
   const colaC = colaContactados();
   app.append(h('h3', {}, 'Seguimiento de contactados (' + colaC.length + ')'),
     h('small', {}, 'Le escribiste y no respondió: toque 1 a los 4 días ("¿pudieron verlo?") y toque 2 a los 4 días siguientes, con el catálogo. Al mandar el toque 2 pasa solo a Catálogo enviado. Si responde, el catálogo le llega solo.'));
-  if (!colaC.length) app.append(vacio('No hay contactados esperando seguimiento hoy.'));
+  if (!colaC.length) app.append(vacio('No hay contactados esperando seguimiento hoy.', 'check'));
   colaC.slice(0, 20).forEach(x => {
     const ta = h('textarea', { rows: 3 }, borradorContacto(x)), ia = botonIA(x.e, ta);
     app.append(h('div', { class: 'card' },
@@ -897,7 +897,7 @@ function vProspeccion(app) {
 /* ---------- "Responder solo" en modo sombra: lo que el sistema HARÍA, sin mandar nada (tabla respuestas_sombra) ---------- */
 async function vSombra(app) {
   app.append(h('h2', {}, 'Respuestas en sombra'), h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Modo sombra: el sistema mira los mensajes nuevos de WhatsApp, Instagram y Facebook cada 5 minutos y decide qué contestaría solo. NO manda nada: acá ves sus decisiones para juzgar si acierta. Reglas en responder-solo-propuesta.md.')));
-  const zona = h('div', {}, h('p', { class: 'vacio' }, 'Cargando…')); app.append(zona);
+  const zona = h('div', {}, esqueleto(5)); app.append(zona);
   if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
   const { data, error } = await db.from('respuestas_sombra').select('*').order('creada', { ascending: false }).limit(100);
   if (error) return zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, /does not exist|schema cache/i.test(error.message) ? 'Todavía no está creada la tabla respuestas_sombra (falta correr db/conexiones/07-sombra.sql).' : error.message)));
