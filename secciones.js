@@ -68,8 +68,15 @@ function avisos() {
     const u = hl.ult, txt = u.resumen || '', pend = /PENDIENTE/.test(txt);
     if (hl.ultDir === 'in' || pend) {
       const p = prioDe(txt), ml = u.canal === 'mercadolibre', compra = ml && /^Compra\b/.test(txt);   // una compra de ML no es "respondió": es una venta nueva
-      out.push({ key: 'resp:' + e.id + ':' + (u.fecha || u.id), emp: e.id, p, tipo: compra ? 'Compra' : pend && hl.ultDir !== 'in' ? 'Pendiente' : ml && /^Mensaje\b/.test(txt) ? 'Escribió' : ml && /^Pregunta\b/.test(txt) ? 'Pregunta' : 'Respondió', canal: u.canal, fecha: u.fecha, texto: txt,
-        razon: compra ? 'Compró en Mercado Libre. Confirmá que está todo bien y avisale del envío.' : RAZON[p](txt) });
+      // ventana de 24 h de WhatsApp / Instagram / Facebook: pasado ese tiempo solo se puede mandar una plantilla
+      let pv = p, ventana = '';
+      if (hl.ultDir === 'in' && ['whatsapp', 'instagram', 'facebook'].includes(u.canal) && u.fecha) {
+        const h = (Date.now() - Date.parse(String(u.fecha).replace(' ', 'T') + (String(u.fecha).length <= 16 ? ':00' : '') + '-03:00')) / 36e5;
+        if (h >= 18 && h < 24) { pv = h >= 20 ? 0 : Math.min(p, 1); ventana = `⏳ Quedan ${Math.max(1, Math.round(24 - h))} h para contestarle libre por ${(CANALES[u.canal] || [u.canal])[0]}. `; }
+        else if (h >= 24 && u.canal === 'whatsapp') ventana = 'La ventana de 24 h se cerró: por WhatsApp solo se puede mandar una plantilla. ';
+      }
+      out.push({ key: 'resp:' + e.id + ':' + (u.fecha || u.id), emp: e.id, p: pv, ventana: !!ventana, tipo: compra ? 'Compra' : pend && hl.ultDir !== 'in' ? 'Pendiente' : ml && /^Mensaje\b/.test(txt) ? 'Escribió' : ml && /^Pregunta\b/.test(txt) ? 'Pregunta' : 'Respondió', canal: u.canal, fecha: u.fecha, texto: txt,
+        razon: compra ? 'Compró en Mercado Libre. Confirmá que está todo bien y avisale del envío.' : ventana + RAZON[p](txt) });
     }
   }
   for (const x of S.tareas) {
@@ -98,6 +105,19 @@ function avisos() {
     if (toque >= 4) out.push({ ...base, key: 'seg:' + e.id + ':cierre:' + s.ult.slice(0, 10), p: 3, tipo: 'Cerrar', razon: `${s.n - 1} seguimientos sin respuesta (el último hace ${d} días). Pasalo a Perdido o pausalo 60 días para no insistir de más.` });
     else out.push({ ...base, key: 'seg:' + e.id + ':t' + toque + ':' + s.ult.slice(0, 10), p: 2, tipo: 'Seguimiento',
       razon: toque === 3 ? `Último toque: ${s.n - 1} seguimientos sin respuesta (el último hace ${d} días). Mensaje corto de cierre.` : `${e.etapa}: toque ${toque} de 3. Hace ${d} días que no contesta${toque === 2 ? ' al primer seguimiento' : ''}.` });
+  }
+  // Perdido "por ahora" (precio, no es momento, compró a otro, sin respuesta): vuelve a Claudio en la fecha de reactivación
+  for (const e of EMP) {
+    const ra = e.etapa === 'Perdido' && !e.no_contactar && e.campos && e.campos.reactivar_en;
+    if (ra && ra <= t && atendible(e)) out.push({ key: 'reactivar:' + e.id + ':' + ra, emp: e.id, p: 2, tipo: 'Reactivar', canal: null, fecha: ra, texto: (e.campos.perdido || {}).motivo || '',
+      razon: `Lo diste por perdido (${(e.campos.perdido || {}).motivo || 'sin motivo'}) el ${fmtF((e.campos.perdido || {}).fecha || '')}. Es buen momento para volver a escribirle.` });
+  }
+  // venta cruzada: a los 60–90 días de entregada una piscina sin sauna, proponer sauna (precios del catálogo, nunca inventados)
+  for (const v of S.ventas || []) if (v.estado === 'Entregado' && v.entregado_en && v.pago !== 'Mercado Libre') {
+    const d = Math.round((Date.parse(t + 'T12:00') - Date.parse(String(v.entregado_en).slice(0, 10) + 'T12:00')) / 864e5), e = POR_ID.get(v.empresa_id);
+    const cats = new Set((v.items || []).map(i => (PROD[i.c] || {}).cat)), yaSauna = (S.ventas || []).some(x => x.empresa_id === v.empresa_id && x.estado !== 'Cancelado' && (x.items || []).some(i => (PROD[i.c] || {}).cat === 'sauna'));
+    if (d >= 60 && d <= 90 && cats.has('piscina') && !yaSauna && e && atendible(e)) out.push({ key: 'cruzada:' + v.id, emp: v.empresa_id, p: 2, tipo: 'Venta cruzada', canal: null, fecha: String(v.entregado_en).slice(0, 10), texto: resumenItems(v.items),
+      razon: `Compró ${resumenItems(v.items)} hace ${d} días y no tiene sauna: proponerle el contraste frío-calor.` });
   }
   // posventa: 7 días después de entregado (no Mercado Libre, que maneja sus propias calificaciones)
   for (const v of S.ventas || []) if (v.estado === 'Entregado' && v.entregado_en && v.pago !== 'Mercado Libre') {
@@ -141,6 +161,9 @@ function borrador(a) {
   if (a.tipo === 'Compra') return 'Hola! Gracias por tu compra 🙌 Cualquier duda sobre tu pedido me escribís por acá.';
   if (a.tipo === 'Pregunta' || a.tipo === 'Escribió') return 'Hola! Gracias por escribirnos 🙌 ';   // sin catálogo ni precios: la respuesta la completás vos (o con "Redactar con IA")
   if (a.tipo === 'Pendiente') return 'Buenas! Te mando ahora el catálogo y el manual del sauna 🙌';
+  if (a.tipo === 'Reactivar') return 'Hola! ¿Cómo va? Hace un tiempo hablamos sobre las piscinas de agua fría y los saunas de Recover. ¿Sigue siendo algo que les interese? Si quieren les paso la info actualizada 🙌';
+  if (a.tipo === 'Venta cruzada') { const sa = PRODUCTOS.filter(x => x.cat === 'sauna' && !x.sinStock).map(x => x.n.replace('Sauna ', '') + ' a ' + pesos(x.p)).join(' y el ');
+    return 'Hola! ¿Cómo vienen con la piscina? Muchos la combinan con un sauna para hacer contraste frío-calor en la recuperación. Tenemos el ' + sa + '. ¿Te paso fotos y medidas? 🙌'; }
   if (a.tipo === 'Posventa') return 'Hola! ¿Cómo vienen con ' + (a.texto ? a.texto.replace(/^\d+× /, '').split(',')[0].toLowerCase() : 'el equipo') + '? Cualquier duda con el uso o el mantenimiento me escribís por acá. Y si les gustó, nos ayudaría mucho una foto o una reseña 🙌';
   if (a.tipo === 'Pago') return 'Buenas! Te escribo por el pago de tu pedido. ¿Pudiste hacer la transferencia? Si ya la hiciste, mandame el comprobante 🙌';
   if (a.tipo === 'Seguimiento' || a.tipo === 'Cerrar') {

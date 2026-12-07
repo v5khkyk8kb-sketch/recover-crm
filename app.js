@@ -252,12 +252,19 @@ const bloqueada = e => !!e.no_contactar;
 
 function moverEtapa(e, etapa) {
   if (etapa === 'Perdido') {
-    const motivo = (prompt('Motivo de pérdida (obligatorio):') || '').trim();
-    if (!motivo) return toast('Sin motivo no se puede marcar como Perdido');
+    // motivo de una lista: solo "no quiere que le escriban" bloquea para siempre; los demás vuelven a Claudio más adelante
+    const OPC = [['Precio', 120], ['Compró a otro', 180], ['No es el momento', 120], ['Sin respuesta', 90], ['No le interesa / pidió que no le escriban', 0]];
+    const r = prompt('¿Por qué se perdió? Escribí el número:\n' + OPC.map((o, i) => (i + 1) + ') ' + o[0] + (o[1] ? ' (vuelve a Claudio en ' + Math.round(o[1] / 30) + ' meses)' : ' (no se le escribe más)')).join('\n') + '\n\n(Podés agregar un detalle después del número, ej: "1 le pareció caro")');
+    if (r === null) return;
+    const m = String(r).trim().match(/^([1-5])\s*(.*)$/);
+    if (!m) return toast('Elegí un número del 1 al 5');
+    const [mot, diasR] = OPC[+m[1] - 1], detalle = m[2].trim(), motivo = mot + (detalle ? ': ' + detalle : '');
     S.tareas.forEach(t => { if (t.empresa_id === e.id && !t.hecha) t.hecha = true; });   // un perdido no deja seguimientos pendientes
-    cambiar(e.id, { etapa, no_contactar: true, no_contactar_motivo: motivo, no_contactar_fecha: hoy() });
-    nota(e.id, 'nota', 'interno', 'Pasó a Perdido: ' + motivo);
-    return toast('Perdido guardado y bloqueado para envíos');
+    const campos = { ...(e.campos || {}), perdido: { motivo, fecha: hoy() } };
+    if (diasR) { campos.reactivar_en = sumar(hoy(), diasR); cambiar(e.id, { etapa, campos }); }
+    else { delete campos.reactivar_en; cambiar(e.id, { etapa, campos, no_contactar: true, no_contactar_motivo: motivo, no_contactar_fecha: hoy() }); }
+    nota(e.id, 'nota', 'interno', 'Pasó a Perdido: ' + motivo + (diasR ? ' · se reactiva el ' + fmtF(campos.reactivar_en) : ' · no contactar'));
+    return toast(diasR ? 'Perdido · vuelve a Claudio el ' + fmtF(campos.reactivar_en) : 'Perdido y bloqueado para envíos');
   }
   const c = { etapa };
   if (etapa === 'Ganado') c.cliente = true;

@@ -85,4 +85,31 @@ function vRendimiento(app) {
       'Con menos de 30 contactados por rubro la diferencia puede ser casualidad.')));
   }
 }
-Object.assign(VISTAS, { rendimiento: vRendimiento });
+/* Tiempo de respuesta (7/12): cuánto tardás en contestar desde que el cliente escribe (el primer mensaje de cada espera),
+   por canal, y si contestar rápido vende más (avanzaron a catálogo/oferta/ganado). Solo mensajes con hora. */
+function seccionTiempos(app, desde) {
+  const ms = todosMsgs().filter(m => m.empresa_id != null && m.fecha && String(m.fecha).length > 10 && m.canal !== 'nota').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const aMs = f => Date.parse(String(f).replace(' ', 'T') + (String(f).length <= 16 ? ':00' : '') + '-03:00');
+  const esperando = new Map(), porCanal = {}, primera = new Map();
+  for (const m of ms) {
+    const d = dirEf(m); if (d === 'int') continue;
+    if (d === 'in') { if (!esperando.has(m.empresa_id)) esperando.set(m.empresa_id, m); continue; }
+    const w = esperando.get(m.empresa_id); if (!w) continue;
+    esperando.delete(m.empresa_id);
+    if (desde && String(w.fecha).slice(0, 10) < desde) continue;
+    const min = (aMs(m.fecha) - aMs(w.fecha)) / 6e4; if (!(min >= 0) || min > 60 * 24 * 14) continue;   // más de 14 días: no es una respuesta, es otra conversación
+    (porCanal[w.canal] = porCanal[w.canal] || []).push(min);
+    if (!primera.has(m.empresa_id)) primera.set(m.empresa_id, min);
+  }
+  const med = l => { const x = l.slice().sort((a, b) => a - b), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
+  const fmtMin = n => n < 60 ? Math.round(n) + ' min' : n < 1440 ? (n / 60).toFixed(1).replace('.0', '') + ' h' : (n / 1440).toFixed(1).replace('.0', '') + ' días';
+  const canales = Object.entries(porCanal).filter(([, l]) => l.length >= 3).sort((a, b) => b[1].length - a[1].length);
+  app.append(h('h3', {}, 'Tiempo de respuesta'));
+  if (!canales.length) return app.append(vacio('Todavía no hay suficientes conversaciones con hora para medirlo.', 'clock'));
+  const rap = [...primera].filter(([, m]) => m <= 60).map(([id]) => POR_ID.get(id)).filter(Boolean), len = [...primera].filter(([, m]) => m > 60).map(([id]) => POR_ID.get(id)).filter(Boolean);
+  const conv = l => l.length ? Math.round(l.filter(e => AVANZO.includes(e.etapa)).length / l.length * 100) + '%' : '–';
+  app.append(h('div', { class: 'card' }, h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Canal', 'Respuestas', 'Mediana', 'En menos de 1 h'].map(t => h('th', {}, t)))),
+    h('tbody', {}, canales.map(([c, l]) => h('tr', {}, h('td', {}, (CANALES[c] || [c])[0]), h('td', {}, l.length), h('td', {}, fmtMin(med(l))), h('td', {}, Math.round(l.filter(x => x <= 60).length / l.length * 100) + '%'))))),
+    rap.length + len.length >= 6 ? h('small', {}, 'Avanzaron (catálogo, oferta o venta): ', h('b', {}, conv(rap)), ' cuando contestaste en menos de 1 h (' + rap.length + ') contra ', h('b', {}, conv(len)), ' cuando tardaste más (' + len.length + ').') : null));
+}
+Object.assign(VISTAS, { rendimiento: (app, arg) => { vRendimiento(app, arg); const dias = rendPeriodo === 'todo' ? null : +rendPeriodo; seccionTiempos(app, dias ? sumar(hoy(), -dias) : null); } });
