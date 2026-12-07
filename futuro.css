@@ -281,3 +281,9 @@ kbd{font:600 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:4px 7px;
 .cobro{margin:6px 0}
 .cobro code{font-family:var(--mono);font-size:12px;opacity:.85}
 .cobro .pagado{color:var(--ok);display:inline-flex;gap:4px;align-items:center;font-weight:600}
+.gpp{overflow-x:auto}
+.gpp table{width:100%;border-collapse:collapse;font-size:13px;min-width:560px}
+.gpp th,.gpp td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap}
+.gpp th:first-child,.gpp td:first-child{text-align:left;white-space:normal}
+.gpp th{color:var(--text-2);font-weight:600;font-size:12px}
+.gpp tfoot td{border-bottom:0;font-weight:600}

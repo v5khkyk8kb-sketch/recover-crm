@@ -634,6 +634,7 @@ function vVentas(app) {
     kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes (ya descontadas comisiones)'),
     kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago')));
   app.append(graficoVentas(act));
+  if (typeof seccionGananciaProducto === 'function') seccionGananciaProducto(app);
   app.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   S.ventas.slice().reverse().forEach(v => app.append(h('div', { class: 'card' },

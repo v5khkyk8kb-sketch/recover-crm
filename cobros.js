@@ -91,3 +91,40 @@ function seccionPagosMP(app) {
     }));
   })();
 }
+
+/* Ganancia por producto (7/12): cuánto deja cada producto. El total de cada venta (con descuento) y su comisión se reparten
+   entre sus productos según el precio de lista. Costo: el de la tabla de productos (saunas: dólar del día). */
+const productoDeTitulo = t => { t = String(t || '');
+  if (/sauna/i.test(t)) return /hexag/i.test(t) ? 'SAU-HEX' : /\bxl\b/i.test(t) ? 'SAU-XL' : /premium/i.test(t) ? 'SAU-PRE' : 'SAU-CLA';
+  if (/ovalad/i.test(t)) return 'PIS-OVA';
+  if (/(piscina|cold ?plunge|ice ?bath|ba[nñ]era)/i.test(t)) return /premium/i.test(t) ? 'PIS-PRE' : /b[aá]sic/i.test(t) ? 'PIS-BAS' : null;
+  return null; };
+let GPP_PERIODO = 'mes';
+function seccionGananciaProducto(app) {
+  const tc = +(S.config && S.config.tc) || 0, mes = hoy().slice(0, 7), desde12 = sumar(hoy(), -365);
+  const enPeriodo = v => GPP_PERIODO === 'todo' || (GPP_PERIODO === 'mes' ? String(v.fecha || '').startsWith(mes) : String(v.fecha || '') >= desde12);
+  const filas = {}, sinCosto = new Set();
+  for (const v of S.ventas.filter(x => x.estado !== 'Cancelado' && enPeriodo(x))) {
+    const its = (v.items || []).map(i => ({ c: i.c || productoDeTitulo(i.n), q: +i.q || 1, n: i.n })).filter(i => i.q > 0);
+    const lista = its.reduce((a, i) => a + ((PROD[i.c] && PROD[i.c].p) || 0) * i.q, 0) || its.length;
+    for (const i of its) {
+      const p = PROD[i.c], peso = (((p && p.p) || 1) * i.q) / lista;
+      const k = p ? i.c : 'otro:' + (i.n || '?'), f = filas[k] || (filas[k] = { nombre: p ? p.n : (i.n || 'Producto sin reconocer'), u: 0, ingreso: 0, costo: 0, comision: 0, conCosto: true });
+      f.u += i.q; f.ingreso += (+v.total || 0) * peso; f.comision += (+v.comision || 0) * peso;
+      const cu = p ? (p.cu != null ? p.cu : p.usd && tc ? p.usd * tc : null) : null;
+      if (cu == null) { f.conCosto = false; sinCosto.add(f.nombre); } else f.costo += cu * i.q;
+    }
+  }
+  const sel = h('select', { 'aria-label': 'Período', onchange: ev => { GPP_PERIODO = ev.target.value; ruta(); } },
+    [['mes', 'Este mes'], ['12', 'Últimos 12 meses'], ['todo', 'Todo']].map(([k, n]) => h('option', { value: k, selected: k === GPP_PERIODO }, n)));
+  const l = Object.values(filas).sort((a, b) => (b.ingreso - b.costo - b.comision) - (a.ingreso - a.costo - a.comision));
+  app.append(h('h3', {}, 'Ganancia por producto'), h('div', { class: 'row' }, sel));
+  if (!l.length) return app.append(vacio('No hay ventas en este período.', 'chart'));
+  const tot = l.reduce((a, f) => ({ u: a.u + f.u, ingreso: a.ingreso + f.ingreso, gan: a.gan + (f.conCosto ? f.ingreso - f.costo - f.comision : 0) }), { u: 0, ingreso: 0, gan: 0 });
+  app.append(h('div', { class: 'card gpp' }, h('table', {}, h('thead', {}, h('tr', {}, ['Producto', 'Unid.', 'Vendido', 'Costo', 'Comisión', 'Ganancia', 'Margen'].map(t => h('th', {}, t)))),
+    h('tbody', {}, l.map(f => { const g = f.ingreso - f.costo - f.comision;
+      return h('tr', {}, h('td', {}, f.nombre), h('td', {}, f.u), h('td', {}, pesos(f.ingreso)), h('td', {}, f.conCosto ? pesos(f.costo) : '—'), h('td', {}, f.comision ? pesos(f.comision) : '—'),
+        h('td', {}, h('b', {}, f.conCosto ? pesos(g) : '—')), h('td', {}, f.conCosto && f.ingreso ? Math.round(g / f.ingreso * 100) + '%' : '—')); })),
+    h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, tot.u), h('td', {}, pesos(tot.ingreso)), h('td', {}), h('td', {}), h('td', {}, h('b', {}, pesos(tot.gan))), h('td', {}, tot.ingreso ? Math.round(tot.gan / tot.ingreso * 100) + '%' : '—')))),
+    sinCosto.size ? h('small', {}, 'Sin costo cargado (no suman a la ganancia): ' + [...sinCosto].join(', ')) : null));
+}
