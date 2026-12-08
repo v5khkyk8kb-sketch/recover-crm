@@ -3,7 +3,7 @@
 
 // PDF mínimo A4 con Helvetica (WinAnsi: acentos y ñ andan; lo que no entra en Latin-1 se cambia por '?')
 function pdfCotizacion(e, c) {
-  const r = calcular(c.items, c.desc), W = 595, H = 842, ops = [];
+  const r = calcular(c.items, c.desc, c.entrega), W = 595, H = 842, ops = [];
   const lat = s => String(s ?? '').replace(/[•·]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, '-').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
   const esc = s => lat(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
   const ANCHO = { '0': 556, '1': 556, '2': 556, '3': 556, '4': 556, '5': 556, '6': 556, '7': 556, '8': 556, '9': 556, '$': 556, '.': 278, ',': 278, '-': 333, ' ': 278, '%': 889 };
@@ -35,9 +35,11 @@ function pdfCotizacion(e, c) {
     linea(40, y - 9, W - 40, y - 9); y -= 24;
   });
   y -= 6;
-  if (r.desc) {
+  if (r.desc || r.envio) {
     der(cols[2] + 50, y, 'Subtotal', 10, false, '#475569'); der(cols[3], y, pesos(r.bruto), 10); y -= 18;
-    der(cols[2] + 50, y, 'Descuento por volumen ' + r.desc + '%', 10, false, '#475569'); der(cols[3], y, '-' + pesos(r.bruto - r.total), 10); y -= 22;
+    if (r.desc) { der(cols[2] + 50, y, 'Descuento por volumen ' + r.desc + '%', 10, false, '#475569'); der(cols[3], y, '-' + pesos(r.descMonto), 10); y -= 18; }
+    if (r.envio) { der(cols[2] + 50, y, 'Envío por cadete', 10, false, '#475569'); der(cols[3], y, pesos(r.envio), 10); y -= 18; }
+    y -= 4;
   }
   caja(300, y - 10, W - 340, 30, '#0b3a5b');
   txt(314, y, 'TOTAL', 12, true, '#ffffff'); der(cols[3] - 6, y, pesos(r.total), 14, true, '#ffffff');

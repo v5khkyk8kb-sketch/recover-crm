@@ -28,14 +28,17 @@ const PAGOS = ['Transferencia', 'Abitab/RedPagos', 'Link Mercado Pago (con recar
 const ENTREGAS = ['Cadete $200 (Montevideo, Ciudad de la Costa, Las Piedras)', 'Envío sin costo (saunas)', 'Interior por agencia (lo paga el cliente)', 'Retiro en El Pinar'];
 const ESTADOS_VENTA = ['Falta pago', 'Para enviar', 'Enviado', 'Entregado', 'Cancelado'];
 const pesos = n => '$' + Math.round(n).toLocaleString('es-UY');
-function calcular(items, descManual) {
+const ENVIO_CADETE = 200;   // regla confirmada 8/12: cadete $200 (Mvd, Ciudad de la Costa, Las Piedras); se suma al total
+const envioDe = entrega => /^Cadete/.test(entrega || '') ? ENVIO_CADETE : 0;
+function calcular(items, descManual, entrega) {
   const lineas = items.filter(i => PROD[i.c] && i.q > 0).map(i => ({ ...i, prod: PROD[i.c], sub: PROD[i.c].p * i.q }));
   const unidades = lineas.filter(l => l.prod.cat !== 'sesion').reduce((a, l) => a + l.q, 0);
   const auto = descVolumen(unidades), desc = Math.max(0, Math.min(20, descManual != null && descManual !== '' ? (+descManual || 0) : auto));
   const bruto = lineas.reduce((a, l) => a + l.sub, 0);
   const base = lineas.filter(l => l.prod.cat !== 'sesion').reduce((a, l) => a + l.sub, 0);
-  const total = bruto - base * desc / 100;
-  return { lineas, unidades, auto, desc, bruto, total };
+  const descMonto = base * desc / 100, envio = lineas.length ? envioDe(entrega) : 0;
+  const total = bruto - descMonto + envio;
+  return { lineas, unidades, auto, desc, bruto, descMonto, envio, total };
 }
 function costoDe(items) { // UYU; saunas en USD × tipo de cambio configurado (si no hay TC, null)
   const tc = +(S.config && S.config.tc) || 0; let c = 0;
@@ -587,10 +590,11 @@ function vPipeline(app) {
 /* ---- cotizador y ventas ---- */
 const resumenItems = items => (items || []).filter(i => PROD[i.c] || i.n).map(i => i.q + '× ' + (PROD[i.c] ? PROD[i.c].n : i.n)).join(', ');   // i.n: producto de Mercado Libre (título de la publicación)
 function textoCotizacion(e, c) {
-  const r = calcular(c.items, c.desc);
+  const r = calcular(c.items, c.desc, c.entrega);
   return [`Hola! Te paso el presupuesto de Recover para ${e.nombre}:`, '',
     ...r.lineas.map(l => `• ${l.q} × ${l.prod.n}: ${pesos(l.prod.p)} c/u`),
-    '', r.desc ? `Subtotal: ${pesos(r.bruto)}\nDescuento por volumen ${r.desc}%: -${pesos(r.bruto - r.total)}` : null,
+    '', r.desc ? `Subtotal: ${pesos(r.bruto)}\nDescuento por volumen ${r.desc}%: -${pesos(r.descMonto)}` : null,
+    r.envio ? `Envío por cadete: ${pesos(r.envio)}` : null,
     `Total: ${pesos(r.total)}`, c.entrega ? 'Entrega: ' + c.entrega : null, c.pago ? 'Pago: ' + c.pago : null,
     c.nota || null, '', '¿Te lo confirmo así?'].filter(x => x !== null).join('\n');
 }
@@ -615,13 +619,14 @@ function vCotizar(app, arg) {
       h('button', { class: 'sec', onclick: () => { C.items.push({ c: 'PIS-PRE', q: 1 }); pintarLineas(); pintar(); } }, '+ Producto'));
   }
   function pintar() {
-    const r = calcular(C.items, C.desc), txt = textoCotizacion(e, C), wa = e.telefono && String(e.telefono).replace(/\D/g, '');
+    const r = calcular(C.items, C.desc, C.entrega), txt = textoCotizacion(e, C), wa = e.telefono && String(e.telefono).replace(/\D/g, '');
     descI.placeholder = 'auto: ' + r.auto + '%';
     res.replaceChildren(
       typeof avisoStock === 'function' ? avisoStock(C.items) : null,
       h('div', { class: 'dato' }, h('span', {}, 'Unidades (piscinas + saunas)'), h('span', {}, r.unidades)),
       h('div', { class: 'dato' }, h('span', {}, 'Subtotal'), h('span', {}, pesos(r.bruto))),
       h('div', { class: 'dato' }, h('span', {}, 'Descuento'), h('span', {}, r.desc + '%' + (r.desc !== r.auto ? ' (manual; volumen daría ' + r.auto + '%)' : ''))),
+      r.envio ? h('div', { class: 'dato' }, h('span', {}, 'Envío por cadete'), h('span', {}, pesos(r.envio))) : null,
       h('div', { class: 'dato' }, h('span', {}, h('b', {}, 'Total')), h('span', {}, h('b', {}, pesos(r.total)))),
       h('pre', {}, txt),
       h('div', { class: 'row acciones-cot' },
@@ -653,7 +658,7 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
   const totalTxt = prompt('Total cobrado (pesos):', Math.round(r.total)); if (totalTxt === null) return;
   const limpio = String(totalTxt).replace(/[^\d.,]/g, ''), total = totalTxt.trim() ? +(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(limpio) ? limpio.replace(/\./g, '').replace(',', '.') : limpio.replace(',', '.')) : r.total;   // acepta $3.950, 3950 o 3950,50
   if (!isFinite(total) || total <= 0) return toast('Total inválido');
-  const costo = costoDe(C.items);
+  const costoProd = costoDe(C.items), envio = envioDe(C.entrega), costo = costoProd == null ? null : costoProd + envio;   // los $200 del cadete son costo, no ganancia
   const venta = { id: 'v' + Date.now(), empresa_id: e.id, fecha: hoy(), cliente: e.nombre, telefono: e.telefono || '', direccion: dir, ciudad,
     items: JSON.parse(JSON.stringify(C.items.filter(i => PROD[i.c] && i.q > 0))), total, pago: C.pago, entrega: C.entrega,
     costo, ganancia: costo == null ? null : total - costo, comprobante: '', estado: 'Falta pago' };
