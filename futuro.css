@@ -311,3 +311,12 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 .chips-filtro { display: flex; flex-wrap: wrap; gap: .35rem; margin: .25rem 0 .5rem; }
 .chips-filtro .chip { cursor: pointer; border: 1px solid var(--border); background: var(--surface); font: inherit; }
 .chips-filtro .chip.activo { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+/* Mercado Libre (8/12) */
+.ml-estado { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .25rem 0; }
+.ml-chip-despachar { background: var(--warn-soft); color: var(--warn); }
+.ml-chip-camino { background: var(--brand-soft); color: var(--brand); }
+.ml-chip-problema { background: var(--bad-soft); color: var(--bad); }
+.ml-chip-entregadas { background: var(--ok-soft); color: var(--ok); }
+.ml-chip-canceladas { background: var(--surface-2); color: var(--text-2); }
+.ml-venta.ml-problema { border-left: 3px solid var(--bad); }
+.ml-meta { color: var(--text-2); }

@@ -116,7 +116,7 @@ function cobroVentaMP(v) {
 /* Trae las ventas de la base (la base aplica pagos de MP, comisiones y ganancia por su cuenta) sin recargar todo el CRM.
    Si algo cambió y estás en Ventas, redibuja una vez. No pisa ventas con cambios locales sin subir. */
 let REFRESCO_VENTAS = 0;
-async function refrescarVentas(forzar) {
+async function refrescarVentas(forzar, redibujar) {
   if (!db || (!forzar && Date.now() - REFRESCO_VENTAS < 60000)) return false;
   REFRESCO_VENTAS = Date.now();
   try {
@@ -130,9 +130,9 @@ async function refrescarVentas(forzar) {
       const viejo = S.ventas[i], distinto = local !== js || Object.keys(nueva).some(k => JSON.stringify(nueva[k]) !== JSON.stringify(viejo[k]));   // también comisión, pago de MP, etc.
       if (distinto) { S.ventas[i] = nueva; VISTO.ventas.set(String(f.id), js); cambio = true; }
     }
-    if (cambio && !forzar && location.hash.startsWith('#/ventas')) ruta();
+    if (cambio && (!forzar || redibujar) && /^#\/(ventas|mercadolibre)/.test(location.hash)) ruta();
     return cambio;
-  } catch (err) { if (forzar) toast('No pude traer las ventas: ' + err.message); return false; }
+  } catch (err) { if (forzar && !redibujar) toast('No pude traer las ventas: ' + err.message); return false; }
 }
 function seccionPagosMP(app) {
   if (!db) return;

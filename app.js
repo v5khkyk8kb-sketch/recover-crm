@@ -659,7 +659,7 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
 const VENTAS_F = { estado: '', q: '' }, SLUG_VENTA = { todas: '', falta: 'Falta pago', enviar: 'Para enviar', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado' };
 function vVentas(app, arg) {
   if (db && typeof refrescarVentas === 'function') refrescarVentas();   // trae pagos de MP y comisiones aplicados por la base
-  app.append(volver('#/mas', 'Más'), h('h2', {}, 'Ventas'));
+  app.append(volver('#/mas', 'Más'), h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Ventas'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Estado Mercado Libre')));
   const mes = hoy().slice(0, 7), act = S.ventas.filter(v => v.estado !== 'Cancelado');
   const delMes = act.filter(v => v.fecha.startsWith(mes)), gan = delMes.filter(v => v.ganancia != null);
   app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0)), 'vendido este mes'), kpi(delMes.length, 'ventas este mes'),
@@ -778,7 +778,7 @@ function vMes(app, arg, pend) {
 /* ---- más ---- */
 function vMas(app) {
   const tc = h('input', { type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
-  app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'),
+  app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Mercado Libre (' + S.ventas.filter(v => /^o:/.test(String(v.externo_id || '')) || v.pago === 'Mercado Libre').length + ')')),
     h('label', {}, 'Tipo de cambio USD → pesos (para el costo de los saunas; se actualiza solo cada día)'), tc));
   if (typeof seccionStock === 'function') seccionStock(app);
   app.append(h('h2', {}, 'Asistente'), h('div', { class: 'card' }, h('p', {}, h('b', {}, CL().nombre), ' es el asistente fijo del CRM: audita todo lo que entra por WhatsApp, Instagram, Facebook, Mail y Mercado Libre, te avisa por Telegram qué es cada cosa (venta, pregunta, quiere comprar, reclamo o mensaje), qué hacer, y te deja una respuesta sugerida. No manda nada solo.')));
