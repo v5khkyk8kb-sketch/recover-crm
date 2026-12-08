@@ -24,7 +24,7 @@ const PROD = Object.fromEntries(PRODUCTOS.map(p => [p.c, p]));
 // Descuento por volumen (ventas/oferta-gimnasios.md): piscinas + saunas se suman. Tope 20%.
 const descVolumen = u => u >= 6 ? 20 : u >= 4 ? 15 : u >= 2 ? 10 : 0;
 const PAGOS = ['Transferencia', 'Abitab/RedPagos', 'Link Mercado Pago (con recargo)', 'POS al recibir (crédito +6%)'];
-const ENTREGAS = ['Envío gratis (Mvd/Canelones/Maldonado)', 'Envío a coordinar (interior)', 'Retiro'];
+const ENTREGAS = ['Cadete $200 (Montevideo, Ciudad de la Costa, Las Piedras)', 'Envío sin costo (saunas)', 'Interior por agencia (lo paga el cliente)', 'Retiro en El Pinar'];
 const ESTADOS_VENTA = ['Falta pago', 'Para enviar', 'Enviado', 'Entregado', 'Cancelado'];
 const pesos = n => '$' + Math.round(n).toLocaleString('es-UY');
 function calcular(items, descManual) {
