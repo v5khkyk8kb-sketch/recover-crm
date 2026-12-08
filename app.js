@@ -793,8 +793,55 @@ function vMes(app, arg, pend) {
 }
 
 /* ---- más ---- */
+/* Más → Mi cuenta (8/12): cada uno pone o cambia SU contraseña desde su propia sesión (nadie la escribe por otro).
+   Si Supabase pide confirmar que sos vos (sesión vieja), manda un código al mail y se completa acá mismo. */
+function seccionCuenta(app) {
+  if (!db) return;
+  const quien = h('small', {}, 'Cargando tu cuenta…'), aviso = h('div', { role: 'status', 'aria-live': 'polite' });
+  const usuario = h('input', { type: 'email', name: 'username', autocomplete: 'username', hidden: true, readonly: true });   // para que el celular guarde la clave junto a tu mail
+  const c1 = h('input', { type: 'password', name: 'new-password', autocomplete: 'new-password', placeholder: 'Nueva contraseña (mínimo 8)', 'aria-label': 'Nueva contraseña', minlength: 6 });
+  const c2 = h('input', { type: 'password', name: 'confirm-password', autocomplete: 'new-password', placeholder: 'Repetila', 'aria-label': 'Repetir la contraseña', minlength: 6 });
+  const ver = h('button', { type: 'button', class: 'sec mini', onclick: () => { const t = c1.type === 'password' ? 'text' : 'password'; c1.type = c2.type = t; ver.textContent = t === 'text' ? 'Ocultar' : 'Mostrar'; } }, 'Mostrar');
+  const guardarB = h('button', { type: 'submit' }, ico('check', 18), ' Guardar mi contraseña');
+  const codigo = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: 'Código que te llegó al mail', 'aria-label': 'Código del mail', hidden: true });
+  const mostrar = (t, tono = 'info') => aviso.replaceChildren(t ? h('div', { class: 'banner ' + tono }, h('div', {}, t)) : '');
+  const traducir = m => /reauth|nonce/i.test(m) ? null
+    : /same|different from the old|igual/i.test(m) ? 'Esa ya es tu contraseña actual: elegí otra.'
+    : /at least|characters|weak|short|pwned|leaked/i.test(m) ? 'Supabase no la aceptó por corta o muy fácil. Usá al menos 8 caracteres, con letras y números.'
+    : /network|fetch/i.test(m) ? 'Sin conexión. Probá de nuevo en un rato.' : 'No se pudo guardar: ' + m;
+  db.auth.getSession().then(({ data }) => { const mail = data && data.session && data.session.user.email; quien.textContent = mail ? 'Entraste como ' + mail : 'Sin sesión'; usuario.value = mail || ''; });
+  const form = h('form', { class: 'cuenta-form', novalidate: true, onsubmit: async ev => {
+    ev.preventDefault(); mostrar('');
+    const p = c1.value;
+    if (p.length < 6) { c1.focus(); return mostrar('Tiene que tener al menos 6 caracteres (mejor 8 o más).', 'warn'); }
+    if (p !== c2.value) { c2.focus(); return mostrar('Las dos no coinciden. Escribila igual en los dos campos.', 'warn'); }
+    guardarB.disabled = true;
+    try {
+      const nonce = codigo.hidden ? undefined : codigo.value.trim();
+      const { error } = await db.auth.updateUser(nonce ? { password: p, nonce } : { password: p });
+      if (error) {
+        const t = traducir(error.message || '');
+        if (t === null) {   // Supabase pide confirmar con un código por mail
+          const r = await db.auth.reauthenticate();
+          if (r.error) return mostrar(traducir(r.error.message || '') || 'No pude mandar el código: ' + r.error.message, 'bad');
+          codigo.hidden = false; codigo.focus();
+          return mostrar('Por seguridad, Supabase pide confirmar que sos vos: te mandé un código a tu mail. Escribilo abajo y tocá Guardar de nuevo.', 'warn');
+        }
+        return mostrar(t, 'bad');
+      }
+      c1.value = c2.value = codigo.value = ''; codigo.hidden = true;
+      mostrar('Listo: desde ahora podés entrar con tu mail y esta contraseña. Si el celular te ofrece guardarla, aceptá y no la vas a tener que escribir.', 'ok');
+      toast('Contraseña guardada');
+    } catch (e) { mostrar(traducir(String(e.message || e)) || String(e), 'bad'); }
+    finally { guardarB.disabled = false; }
+  } }, usuario, c1, c2, codigo, h('div', { class: 'row' }, guardarB, ver));
+  app.append(h('h2', {}, 'Mi cuenta'), h('div', { class: 'card' }, quien,
+    h('p', {}, 'Poné o cambiá tu contraseña. La escribís vos y queda solo en tu cuenta (cada usuario pone la suya desde su sesión). Igual podés seguir entrando con el link al mail.'),
+    form, aviso));
+}
 function vMas(app) {
-  const tc = h('input', { type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
+  seccionCuenta(app);
+  const tc = h('input',{ type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
   app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Mercado Libre (' + S.ventas.filter(v => /^o:/.test(String(v.externo_id || '')) || v.pago === 'Mercado Libre').length + ')')),
     h('label', {}, 'Tipo de cambio USD → pesos (para el costo de los saunas; se actualiza solo cada día)'), tc));
   if (typeof seccionStock === 'function') seccionStock(app);

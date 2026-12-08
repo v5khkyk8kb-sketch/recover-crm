@@ -89,3 +89,6 @@ a.item:active{transform:scale(.985)}
   body{overscroll-behavior-y:none}
 }
 @media(hover:none){button:hover,.btn:hover{filter:none}button.sec:hover,.btn.sec:hover{background:rgba(25,227,255,.08);box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 -2px 0 rgba(0,0,0,.3) inset,0 2px 0 rgba(0,0,0,.35)}}
+/* Mi cuenta (8/12) */
+.banner.ok{background:var(--ok-soft);color:var(--ok)}
+.cuenta-form{display:grid;gap:8px;margin:8px 0}
