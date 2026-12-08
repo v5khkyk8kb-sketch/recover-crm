@@ -352,3 +352,4 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 @media(max-width:600px){.linea-prod{flex-wrap:wrap}.linea-prod select{flex:1 1 100%}.linea-prod input{flex:1}}
 .acciones-cot>*:last-child:nth-child(odd){grid-column:1/-1}.acciones-cot button{font-size:15px;line-height:1.25}
 .row>h2.sp,.row>h2{min-width:max-content}
+button.mini{min-height:44px;padding:6px 12px;font-size:14px}

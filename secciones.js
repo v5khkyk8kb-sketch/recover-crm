@@ -957,7 +957,7 @@ function vProspeccion(app) {
     h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Nada se manda solo: abrís la ficha y enviás vos.')));
   // embudo
   const cuenta = ETAPAS.map(et => [et, base.filter(e => e.etapa === et).length]), maxE = Math.max(1, ...cuenta.map(c => c[1]));
-  app.append(h('h3', {}, 'Embudo'), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra emb' }, h('small', {}, et), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
+  app.append(h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Embudo'), h('a', { href: '#/embudo' }, 'Ver embudo completo')), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra emb' }, h('small', {}, et), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
   if (ocultos) app.append(h('small', { class: 'directo' }, ocultos + ' leads no aparecen porque comparten teléfono, mail o Instagram con alguien que ya contactaste, que es cliente o que está en No contactar (probablemente es el mismo lugar cargado dos veces).'));
   // cola del día
   const rubros = [...new Set(leads.map(e => e.rubro).filter(Boolean))].sort();

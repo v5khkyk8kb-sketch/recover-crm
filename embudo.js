@@ -146,7 +146,9 @@ function embudoGeneral(zona) {
   const cots = S.cotizaciones.filter(c => enPer(c.fecha)), vts = S.ventas.filter(v => enPer(v.fecha) && v.estado !== 'Cancelado');
   const preguntasML = todosMsgs().filter(m => m.canal === 'mercadolibre' && dirEf(m) === 'in' && enPer(m.fecha) && /^q:/.test(String(m.externo_id || ''))).length;
   const enviadosProsp = todosMsgs().filter(m => dirEf(m) === 'out' && enPer(m.fecha) && ['mail', 'whatsapp', 'instagram'].includes(m.canal)).length;
-  const porAnuncio = nuevos.filter(m => ((POR_ID.get(m.empresa_id) || {}).campos || {}).anuncio).length;
+  const deAnuncio = id => !!(((POR_ID.get(id) || {}).campos || {}).anuncio);
+  const porAnuncio = nuevos.filter(m => deAnuncio(m.empresa_id)).length;
+  const vtsAnuncio = vts.filter(v => deAnuncio(v.empresa_id));
   const D = { meta: null, ig: null, metaErr: null, igErr: null };
 
   const pinta = () => {
@@ -154,6 +156,7 @@ function embudoGeneral(zona) {
     const igPosts = D.ig ? (D.ig.posts || []).filter(p => enPer(p.fecha)) : [];
     const igAlc = D.ig && D.ig.insights ? igPosts.reduce((a, p) => a + (p.alcance || 0), 0) : null;
     const igInter = D.ig ? igPosts.reduce((a, p) => a + (p.likes || 0) + (p.comentarios || 0), 0) : null;
+    const plataMeta = x => (D.meta.cuenta.moneda || '') + ' ' + Number(x).toLocaleString('es-UY', { maximumFractionDigits: x < 100 ? 2 : 0 });
     const cargando = t => D[t] === null && !D[t + 'Err'] ? 'cargando…' : null;
     const niveles = [
       { k: 'impr', t: 'Te vieron', s: 'Impresiones y alcance', n: (imprMeta || 0) + (igAlc || 0) || null, filas: [
@@ -176,7 +179,10 @@ function embudoGeneral(zona) {
       { k: 'vta', t: 'Compraron', s: 'Ventas (sin canceladas)', n: vts.length, filas: [
         ...porCanal(vts.map(v => typeof canalDeVenta === 'function' ? canalDeVenta(v) : 'sin dato')).map(([c, n]) => [nomC(c), N(n)]),
         ['Vendido', pesos(vts.reduce((a, v) => a + (+v.total || 0), 0))],
-        D.meta && M.gasto ? ['Gasto en Meta Ads', (D.meta.cuenta.moneda || '') + ' ' + Number(M.gasto).toLocaleString('es-UY', { maximumFractionDigits: 0 })] : null].filter(Boolean) }];
+        ['…de gente que vino por un anuncio', N(vtsAnuncio.length) + (vtsAnuncio.length ? ' · ' + pesos(vtsAnuncio.reduce((a, v) => a + (+v.total || 0), 0)) : '')],
+        D.meta && M.gasto ? ['Gasto en Meta Ads', plataMeta(M.gasto)] : null,
+        D.meta && M.gasto && (M.conversaciones + M.leads) ? ['Costo por contacto de anuncios (según Meta)', plataMeta(M.gasto / (M.conversaciones + M.leads))] : null,
+        D.meta && M.gasto && vtsAnuncio.length ? ['Costo de anuncios por cada venta que vino de un anuncio', plataMeta(M.gasto / vtsAnuncio.length)] : null].filter(Boolean) }];
     const tope = Math.max(1, ...niveles.map(n => n.n || 0));
     zona.replaceChildren(...niveles.map((nv, i) => {
       // contra qué paso se compara: las ventas de ML no pasan por cotización, así que ventas y cotizaciones se miden contra "Te escribieron"

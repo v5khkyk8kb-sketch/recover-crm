@@ -315,6 +315,7 @@ function tareaFila(t, conEmpresa = true) {
   return h('div', { class: 'card ' + (t.vence && d > 0 ? 'venc' : t.vence && d === 0 ? 'hoyc' : '') },
     h('div', { class: 'row' },
       h('div', { class: 'sp' }, h('b', {}, t.titulo), h('small', {}, [t.vence && fmtF(t.vence) + (d > 0 ? ` (venció hace ${d} d)` : d === 0 ? ' (hoy)' : ''), t.hora, TIPO_NOM[t.tipo] || t.tipo].filter(Boolean).join(' · '))),
+      t.vence && d >= 0 ? h('button', { class: 'sec mini', 'aria-label': 'Pasar a mañana', title: 'Pasar a mañana', onclick: () => { const antes = t.vence; t.vence = sumar(hoy(), 1); guardar(); ruta(); toastDeshacer('Pasada a mañana', () => { t.vence = antes; guardar(); ruta(); }); } }, 'Mañana') : null,
       h('button', { class: 'ok icon', 'aria-label': 'Marcar como hecha', onclick: () => { t.hecha = true; guardar(); ruta(); toastDeshacer('Tarea hecha', () => { t.hecha = false; t.hecha_en = null; guardar(); ruta(); }); } }, ico('check'))),
     t.detalle && h('small', {}, t.detalle),
     conEmpresa && e && h('div', {}, h('a', { href: '#/empresa/' + e.id }, e.nombre), ' ', bloqueada(e) && h('span', { class: 'chip nc' }, 'No contactar')),
@@ -347,7 +348,7 @@ function vHoy(app) {
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
   if (typeof bloqueEnvios === 'function') { const b = bloqueEnvios(); if (b) app.append(b); }
-  app.append(h('h2', {}, 'Respondieron — esperan respuesta'), ...resp.slice(0, 15).map(tarjeta));
+  app.append(h('h2', {}, 'Respondieron — esperan respuesta'), ...resp.slice(0, 15).map(e => { const c = tarjeta(e); if (VISTAS.hilo) { c.href = '#/hilo/' + e.id; c.setAttribute('aria-label', 'Responder a ' + e.nombre); } return c; }));
   if (resp.length > 15) app.append(h('a', { href: '#/pipeline' }, `Ver las ${resp.length} en el pipeline`));
 }
 const kpi = (n, l, tono = '', href) => h(href ? 'a' : 'div', { class: 'kpi ' + tono, href }, h('b', {}, n), h('small', {}, l));
@@ -608,9 +609,9 @@ function vCotizar(app, arg) {
   if (previa && +C.desc === calcular(C.items, '').auto) C.desc = '';   // era el descuento por volumen: que se recalcule si cambian las unidades
   app.append(volver('#/empresa/' + e.id, e.nombre), h('h2', {}, 'Cotizar'));
   if (e.no_contactar) app.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'Está en No contactar (' + (e.no_contactar_motivo || 'sin motivo') + '). Podés registrar una venta si te escribió él, pero no se envía nada desde acá.')));
-  const lineas = h('div'), res = h('div', { class: 'card' }), descI = h('input', { type: 'number', min: 0, max: 20, placeholder: 'auto', value: C.desc, oninput: ev => { C.desc = ev.target.value; pintar(); } });
-  const selF = (vals, k) => h('select', { onchange: ev => { C[k] = ev.target.value; pintar(); } }, vals.map(v => h('option', { value: v, selected: C[k] === v }, v)));
-  const notaI = h('input', { placeholder: 'Nota (opcional)', value: C.nota, oninput: ev => { C.nota = ev.target.value; pintar(); } });
+  const lineas = h('div'), res = h('div', { class: 'card' }), descI = h('input', { type: 'number', min: 0, max: 20, inputmode: 'numeric', 'aria-label': 'Descuento en porcentaje', placeholder: 'auto', value: C.desc, oninput: ev => { C.desc = ev.target.value; pintar(); } });
+  const selF = (vals, k) => h('select', { 'aria-label': k === 'entrega' ? 'Entrega' : 'Forma de pago', onchange: ev => { C[k] = ev.target.value; pintar(); } }, vals.map(v => h('option', { value: v, selected: C[k] === v }, v)));
+  const notaI = h('input', { placeholder: 'Nota (opcional)', 'aria-label': 'Nota', value: C.nota, oninput: ev => { C.nota = ev.target.value; pintar(); } });
   function pintarLineas() {
     lineas.replaceChildren(...C.items.map((it, i) => h('div', { class: 'row linea-prod' },
       h('select', { class: 'sp', onchange: ev => { it.c = ev.target.value; pintar(); } }, PRODUCTOS.filter(p => !p.sinStock || p.c === it.c).map(p => h('option', { value: p.c, selected: p.c === it.c }, p.n + ' — ' + pesos(p.p)))),
@@ -671,7 +672,7 @@ function registrarVenta(e, C, r, sinIr) {   // sinIr: la usa "Venta + link de Me
 const VENTAS_F = { estado: '', q: '' }, SLUG_VENTA = { todas: '', falta: 'Falta pago', enviar: 'Para enviar', enviado: 'Enviado', entregado: 'Entregado', cancelado: 'Cancelado' };
 function vVentas(app, arg) {
   if (db && typeof refrescarVentas === 'function') refrescarVentas();   // trae pagos de MP y comisiones aplicados por la base
-  app.append(volver('#/mas', 'Más'), h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Ventas'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Estado Mercado Libre')));
+  app.append(volver('#/hoy', 'Hoy'), h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Ventas'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Estado Mercado Libre')));
   const mes = hoy().slice(0, 7), act = S.ventas.filter(v => v.estado !== 'Cancelado');
   const delMes = act.filter(v => v.fecha.startsWith(mes)), gan = delMes.filter(v => v.ganancia != null);
   app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0)), 'vendido este mes'), kpi(delMes.length, 'ventas este mes'),
