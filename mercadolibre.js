@@ -41,7 +41,7 @@ function tarjetaML(v) {
 }
 
 function vMercadoLibre(app) {
-  app.append(volver('#/mas', 'Más'), h('h2', {}, 'Mercado Libre'),
+  app.append(volver('#/ventas', 'Ventas'), h('h2', {}, 'Mercado Libre'),
     h('small', { class: 'directo' }, 'Estado de cada venta de Mercado Libre. Se actualiza solo: el CRM consulta a Mercado Libre cada 30 minutos y esta pantalla se refresca cada minuto. Cuando ML marca una venta como entregada o cancelada, también cambia en Ventas.'));
   const l = S.ventas.filter(esVentaML), hace30 = sumar(hoy(), -30);
   if (!l.length) return app.append(vacio('Todavía no hay ventas de Mercado Libre.', 'cart'));

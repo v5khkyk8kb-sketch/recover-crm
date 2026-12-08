@@ -818,12 +818,12 @@ async function cargarAds(zona) {
 const MENU = [
   ['Principal', [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio · para resolver']]],
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
-  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['rendimiento', 'chart', 'Rendimiento'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
+  ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
   ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]]];
-const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama' };
+const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', duplicados: 'Duplicados' };
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
-const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio' };
+const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio', mercadolibre: 'ventas' };
 function marcarMenu(v) {
   const cont = $('#menu-items'); if (!cont) return;
   const av = avisos(), tareasV = S.tareas.filter(t => !t.hecha && t.vence && t.vence < hoy()).length, sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;

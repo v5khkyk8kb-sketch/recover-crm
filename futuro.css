@@ -323,3 +323,32 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 .rapidas { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .35rem; }
 .rapidas .chip { cursor: pointer; border: 0; font: inherit; font-size: 12px; }
 .card.rapida textarea { width: 100%; }
+/* Embudo de ventas (8/12) */
+.emb-periodo{gap:8px;margin:10px 0 14px}.emb-periodo button{min-height:40px}
+.emb-det{border:1px solid var(--border);border-radius:var(--r);background:var(--surface);margin-bottom:10px;overflow:hidden}
+.emb-det>summary{display:flex;align-items:center;gap:12px;padding:14px;cursor:pointer;list-style:none;min-height:48px}
+.emb-det>summary::-webkit-details-marker{display:none}
+.emb-det>summary::after{content:"";width:9px;height:9px;border-right:2px solid var(--text-2);border-bottom:2px solid var(--text-2);transform:rotate(45deg);transition:transform .2s;flex:none;margin-left:2px}
+.emb-det[open]>summary::after{transform:rotate(-135deg)}
+.emb-det .emb-det{margin:0 0 8px;background:transparent}
+.emb-cuerpo{padding:0 12px 12px}
+.emb-fase-tit,.emb-et{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.emb-fase-tit small,.emb-et small{display:block;line-height:1.35}
+.emb-et-tit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.emb-n{font-style:normal;font-family:var(--mono);font-weight:800;font-size:20px;color:var(--brand);flex:none}
+.emb-barra{display:block;height:8px;border-radius:6px;background:rgba(255,255,255,.06);overflow:hidden}
+.emb-barra i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--brand),var(--acento))}
+.emb-gen{height:12px;margin:2px auto 0;width:100%}.emb-gen i{margin:0 auto}
+.emb-hacer{display:flex;align-items:center;gap:6px;margin:4px 0 10px;color:var(--text-2);font-size:14px}
+.emb-fila{margin-bottom:8px}.emb-valor{font-family:var(--mono);color:var(--ok)}
+.emb-motivos{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.emb-tabla .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;padding:8px 0;border-bottom:1px solid var(--border);gap:12px}.emb-tabla .row b{max-width:46vw;overflow-wrap:anywhere;font-size:15px}.emb-tabla .row:last-child{border-bottom:0}.emb-tabla b{text-align:right}
+.emb-sep{height:1px;background:var(--border);margin:26px 0 8px}
+.emb-et-tit small{flex-basis:100%}
+/* revisión 8/12 */
+.kpi small{display:block;line-height:1.35;margin-top:6px}
+#toast .toast-deshacer{pointer-events:auto;margin-left:10px;min-height:34px;padding:4px 12px;font-size:13px}
+.acciones-cot{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}.acciones-cot>*{width:100%;margin:0;justify-content:center}
+@media(max-width:600px){.linea-prod{flex-wrap:wrap}.linea-prod select{flex:1 1 100%}.linea-prod input{flex:1}}
+.acciones-cot>*:last-child:nth-child(odd){grid-column:1/-1}.acciones-cot button{font-size:15px;line-height:1.25}
+.row>h2.sp,.row>h2{min-width:max-content}

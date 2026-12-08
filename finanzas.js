@@ -125,7 +125,7 @@ function bloqueEnvios() {
   const dias = v => Math.max(0, Math.round((Date.parse(hoy() + 'T12:00') - Date.parse(String(v.fecha).slice(0, 10) + 'T12:00')) / 864e5));
   return h('div', {}, h('h2', {}, 'Pedidos pagados para enviar (' + l.length + ')'), ...l.slice(0, 10).map(v => { const d = dias(v);
     return h('div', { class: 'card' + (d >= 2 ? ' venc' : '') }, h('div', { class: 'row' },
-      h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [resumenItems(v.items), v.ciudad, v.entrega, d ? 'vendida hace ' + d + (d === 1 ? ' día' : ' días') : 'vendida hoy'].filter(Boolean).join(' · '))),
+      h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [typeof esVentaML === 'function' && esVentaML(v) ? 'Mercado Libre' : null, resumenItems(v.items), v.ciudad, v.entrega, d ? 'vendida hace ' + d + (d === 1 ? ' día' : ' días') : 'vendida hoy'].filter(Boolean).join(' · '))),
       h('button', { class: 'sec', type: 'button', onclick: ev => { if (!confirm('¿Marcar como Enviado el pedido de ' + v.cliente + '?')) return; ev.currentTarget.disabled = true; const antes = v.estado; v.estado = 'Enviado'; guardar(); toast('Marcado como Enviado'); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, 'Ya lo envié')),
       v.empresa_id != null ? h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha') : null); }),
     l.length > 10 ? h('a', { href: '#/ventas/enviar' }, 'Ver los ' + l.length + ' en Ventas') : '');
@@ -138,7 +138,7 @@ function resumenCompras(e) {
   const tot = l.reduce((a, v) => a + (+v.total || 0), 0), gan = l.filter(v => v.ganancia != null).reduce((a, v) => a + +v.ganancia, 0), ult = l[0];
   const repetir = !e.no_contactar && (ult.items || []).some(i => i.c && PROD[i.c]) ? h('button', { class: 'sec', type: 'button', onclick: () => {
     window.REPETIR = { empresa: e.id, items: ult.items.filter(i => i.c && PROD[i.c]).map(i => ({ c: i.c, q: +i.q || 1 })), entrega: ult.entrega, pago: ult.pago }; location.hash = '#/cotizar/' + e.id; } }, ico('receipt', 18), ' Repetir última compra') : null;
-  return h('div', { class: 'card compras' }, h('div', { class: 'kpis' }, kpi(pesos(tot), l.length === 1 ? 'compró (1 vez)' : 'compró (' + l.length + ' veces)'), kpi(gan ? pesos(gan) : '—', 'ganancia que dejó'), kpi(fmtF(ult.fecha), 'última compra')),
+  return h('div', { class: 'card compras' }, h('div', { class: 'kpis' }, kpi(pesos(tot), l.length === 1 ? 'compró (1 vez)' : 'compró (' + l.length + ' veces)'), kpi(gan ? pesos(gan) : '—', 'ganancia que dejó'), kpi(fmtF(ult.fecha).slice(0, 6) + fmtF(ult.fecha).slice(8), 'última compra')),
     h('small', {}, 'Última: ' + resumenItems(ult.items) + ' · ' + pesos(ult.total) + ' · ' + ult.estado), repetir);
 }
 

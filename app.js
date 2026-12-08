@@ -8,6 +8,7 @@ const REGLAS = { // días hasta el próximo seguimiento y qué hacer (igual que 
   'Catálogo enviado':[3,'Ofrecer presupuesto o visita'], 'Oferta enviada':[3,'Llamar o proponer visita para cerrar'],
   'Cotización':[2,'Seguir la cotización'], 'Visita/Demo':[1,'Confirmar y pedir decisión'] };
 const TIPOS = ['seguimiento','llamada','visita','demo','entrega','instalacion','sesion','otro'];
+const TIPO_NOM = { seguimiento: 'Seguimiento', llamada: 'Llamada', visita: 'Visita', demo: 'Demo', entrega: 'Entrega', instalacion: 'Instalación', sesion: 'Sesión', otro: 'Otro' };
 // Catálogo (igual que db/schema.sql). ofrecible=false = sin stock: no se cotiza.
 const PRODUCTOS = [
   { c: 'PIS-BAS', n: 'Piscina circular básica', cat: 'piscina', p: 3950, cu: 1700 },
@@ -60,6 +61,10 @@ const sumar = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDa
 const ahora = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 let toastT = null;
 function toast(t, ms) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms || (/no se (pudo )?guard|error|falt|inv[aá]lid|no se pudo/i.test(t) ? 5000 : 2200)); }
+function toastDeshacer(t, fn) {   // aviso con botón Deshacer (8 s) para lo que se toca sin querer en el celular
+  const e = $('#toast'); e.replaceChildren(t + ' ', h('button', { type: 'button', class: 'toast-deshacer', onclick: () => { clearTimeout(toastT); e.classList.remove('on'); fn(); } }, 'Deshacer'));
+  e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 8000);
+}
 const fmtF = f => { if (!f) return ''; const [a, m, d] = f.slice(0, 10).split('-'); return `${d}/${m}/${a}`; };
 const dias = f => Math.round((new Date(hoy() + 'T12:00:00') - new Date(f.slice(0, 10) + 'T12:00:00')) / 864e5);
 
@@ -306,10 +311,11 @@ function tareaFila(t, conEmpresa = true) {
   const e = POR_ID.get(t.empresa_id), d = t.vence ? dias(t.vence) : 0;
   return h('div', { class: 'card ' + (t.vence && d > 0 ? 'venc' : t.vence && d === 0 ? 'hoyc' : '') },
     h('div', { class: 'row' },
-      h('div', { class: 'sp' }, h('b', {}, t.titulo), h('small', {}, [t.vence && fmtF(t.vence) + (d > 0 ? ` (venció hace ${d} d)` : d === 0 ? ' (hoy)' : ''), t.hora, t.tipo].filter(Boolean).join(' · '))),
-      h('button', { class: 'ok icon', 'aria-label': 'Marcar como hecha', onclick: () => { t.hecha = true; guardar(); toast('Hecha'); ruta(); } }, ico('check'))),
+      h('div', { class: 'sp' }, h('b', {}, t.titulo), h('small', {}, [t.vence && fmtF(t.vence) + (d > 0 ? ` (venció hace ${d} d)` : d === 0 ? ' (hoy)' : ''), t.hora, TIPO_NOM[t.tipo] || t.tipo].filter(Boolean).join(' · '))),
+      h('button', { class: 'ok icon', 'aria-label': 'Marcar como hecha', onclick: () => { t.hecha = true; guardar(); ruta(); toastDeshacer('Tarea hecha', () => { t.hecha = false; t.hecha_en = null; guardar(); ruta(); }); } }, ico('check'))),
     t.detalle && h('small', {}, t.detalle),
     conEmpresa && e && h('div', {}, h('a', { href: '#/empresa/' + e.id }, e.nombre), ' ', bloqueada(e) && h('span', { class: 'chip nc' }, 'No contactar')),
+    e && t.tipo === 'llamada' && e.telefono ? h('small', { class: 'tel-num' }, 'Tel. ' + e.telefono) : null,
     e && ['visita', 'demo', 'entrega', 'instalacion'].includes(t.tipo) && lugarVisita(e) ? h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: ev => mapaTarea(e, ev.currentTarget) }, ico('map', 16), ' Ver mapa'),
       e.telefono ? h('small', { class: 'tel-num' }, 'Tel. ' + e.telefono) : null) : null);
 }
@@ -333,7 +339,7 @@ function vHoy(app) {
   app.append(h('div', { class: 'kpis' },
     kpi(venc.length, 'seguimientos vencidos', venc.length ? 'bad' : 'ok', '#/tareas'), kpi(deHoy.length, 'tareas de hoy', deHoy.length ? 'warn' : '', '#/tareas'),
     kpi(resp.length, 'respondieron (a atender)', resp.length ? 'warn' : '', '#/claudio'), kpi(nPend, 'con catálogo u oferta', '', '#/pipeline'),
-    kpi(vHoyL.length ? pesos(vHoyL.reduce((a, v) => a + v.total, 0)) : '0', 'ventas de hoy'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
+    kpi(vHoyL.length ? pesos(vHoyL.reduce((a, v) => a + v.total, 0)) : '0', 'ventas de hoy', '', '#/ventas'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar')));
   if (window.franjaClaudio) app.append(franjaClaudio());
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
@@ -452,6 +458,7 @@ function vEmpresa(app, id) {
   const tel = e.telefono, wa = tel && String(tel).replace(/\D/g, '');
   const acciones = h('div', { class: 'row' },
     tel && h('button', { class: 'sec', onclick: () => panelLlamada(e) }, ico('phone', 18), ' Llamar'),
+    h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, ico('receipt', 18), ' Cotizar'),
     !e.no_contactar && window.bloqueEnvio && h('button', { onclick: () => escribirDesdeFicha(e) }, ico('message', 18), ' Escribir'),
     !e.no_contactar && window.toggleSeguimiento && h('button', { class: (e.etiquetas || []).includes('seguimiento') ? '' : 'sec', onclick: () => toggleSeguimiento(e) }, ico('star', 18), (e.etiquetas || []).includes('seguimiento') ? ' En seguimiento especial' : ' Seguimiento especial'),
     !e.no_contactar && window.hacerEmbajador && h('button', { class: (e.etiquetas || []).includes('embajador') ? '' : 'sec', onclick: () => hacerEmbajador(e, (e.etiquetas || []).includes('embajador')) }, ico('heart', 18), (e.etiquetas || []).includes('embajador') ? ' Es embajador (quitar)' : ' Hacer embajador'));
@@ -482,18 +489,18 @@ function vEmpresa(app, id) {
     ruta(); } }), label);
   app.append(h('h3', {}, 'Marcas'), h('div', { class: 'card' }, marca('no_contactar', 'No contactar'), marca('cliente', 'Cliente'), marca('segmento_gabriel', 'Segmento de Gabriel')));
   // notas
-  const ta = h('textarea', { rows: 3, placeholder: 'Notas de la empresa' }, e.notas || '');
-  app.append(h('h3', {}, 'Notas'), h('div', { class: 'card' }, ta, h('button', { class: 'sec', onclick: () => { cambiar(e.id, { notas: ta.value }); toast('Guardado'); } }, 'Guardar notas')));
+  const ta = h('textarea', { rows: 3, placeholder: 'Notas de la empresa (se guardan solas al salir del campo)', onblur: () => { if (ta.value !== (POR_ID.get(e.id).notas || '')) { cambiar(e.id, { notas: ta.value }); toast('Notas guardadas'); } } }, e.notas || '');
+  app.append(h('h3', {}, 'Notas'), h('div', { class: 'card' }, ta, h('button', { class: 'sec', onclick: () => { if (ta.value === (POR_ID.get(e.id).notas || '')) return toast('No hay cambios'); cambiar(e.id, { notas: ta.value }); toast('Notas guardadas'); } }, 'Guardar notas')));
   // tareas
   const mias = S.tareas.filter(t => t.empresa_id === e.id && !t.hecha);
-  const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button:last-of-type').click(); } } }), tf = h('input', { type: 'date', value: sumar(hoy(), 1), 'aria-label': 'Fecha' }), th = h('input', { type: 'time', 'aria-label': 'Hora (opcional)', title: 'Hora (opcional)' }), ty = h('select', { 'aria-label': 'Tipo' }, TIPOS.map(x => h('option', { value: x }, x)));
+  const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button:last-of-type').click(); } } }), tf = h('input', { type: 'date', value: sumar(hoy(), 1), 'aria-label': 'Fecha' }), th = h('input', { type: 'time', 'aria-label': 'Hora (opcional)', title: 'Hora (opcional)' }), ty = h('select', { 'aria-label': 'Tipo' }, TIPOS.map(x => h('option', { value: x }, TIPO_NOM[x])));
   app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row' }, tf, th, ty),
     h('button', { onclick: () => { if (!tt.value.trim()) { toast('Escribí la tarea primero'); return tt.focus(); } if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value, hora: th.value || null, detalle: ['visita', 'demo', 'entrega', 'instalacion'].includes(ty.value) && lugarVisita(e) ? lugarVisita(e) : null });
       const ahoraE = POR_ID.get(e.id);   // agendar una visita o demo la pasa a "Visita/Demo" (si venía antes en el embudo)
       if (['visita', 'demo'].includes(ty.value) && !ahoraE.cliente && ETAPAS.indexOf(ahoraE.etapa) < ETAPAS.indexOf('Visita/Demo')) moverEtapa(ahoraE, 'Visita/Demo');
       else toast('Agendada'); ruta(); } }, 'Agregar')));
   // historial: una sola línea de tiempo (mensajes, notas, cotizaciones, ventas y tareas hechas)
-  const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button').click(); } } }), rc = h('select', {}, ['telefono', 'whatsapp', 'instagram', 'mail', 'nota'].map(x => h('option', { value: x }, x)));
+  const rn = h('input', { placeholder: 'Anotar algo (llamada, charla, etc.)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button').click(); } } }), rc = h('select', {}, [['telefono', 'Llamada'], ['whatsapp', 'WhatsApp'], ['instagram', 'Instagram'], ['mail', 'Mail'], ['nota', 'Nota']].map(([v, l]) => h('option', { value: v }, l)));
   app.append(h('h3', {}, 'Historial'), h('div', { class: 'card' }, h('div', { class: 'row' }, rc, rn), h('button', { class: 'sec', onclick: () => { if (!rn.value.trim()) { toast('Escribí qué pasó primero'); return rn.focus(); } nota(e.id, rc.value, 'interno', rn.value.trim()); cambiar(e.id, { ultimo_contacto: ahora() }); toast('Agregado al historial'); ruta(); } }, 'Agregar al historial')),
     lineaTiempo(e),
     e.historial_resumen ? h('div', { class: 'card' }, h('small', {}, 'Resumen del CRM anterior'), h('div', {}, e.historial_resumen)) : '');
@@ -601,9 +608,9 @@ function vCotizar(app, arg) {
   const selF = (vals, k) => h('select', { onchange: ev => { C[k] = ev.target.value; pintar(); } }, vals.map(v => h('option', { value: v, selected: C[k] === v }, v)));
   const notaI = h('input', { placeholder: 'Nota (opcional)', value: C.nota, oninput: ev => { C.nota = ev.target.value; pintar(); } });
   function pintarLineas() {
-    lineas.replaceChildren(...C.items.map((it, i) => h('div', { class: 'row' },
+    lineas.replaceChildren(...C.items.map((it, i) => h('div', { class: 'row linea-prod' },
       h('select', { class: 'sp', onchange: ev => { it.c = ev.target.value; pintar(); } }, PRODUCTOS.filter(p => !p.sinStock || p.c === it.c).map(p => h('option', { value: p.c, selected: p.c === it.c }, p.n + ' — ' + pesos(p.p)))),
-      h('input', { type: 'number', min: 1, value: it.q, style: 'width:70px', oninput: ev => { it.q = Math.max(0, +ev.target.value || 0); pintar(); } }),
+      h('input', { type: 'number', min: 1, inputmode: 'numeric', 'aria-label': 'Cantidad', value: it.q, style: 'width:70px', oninput: ev => { it.q = Math.max(0, +ev.target.value || 0); pintar(); } }),
       h('button', { class: 'sec icon', 'aria-label': 'Quitar producto', onclick: () => { C.items.splice(i, 1); pintarLineas(); pintar(); } }, ico('x', 18)))),
       h('button', { class: 'sec', onclick: () => { C.items.push({ c: 'PIS-PRE', q: 1 }); pintarLineas(); pintar(); } }, '+ Producto'));
   }
@@ -617,13 +624,13 @@ function vCotizar(app, arg) {
       h('div', { class: 'dato' }, h('span', {}, 'Descuento'), h('span', {}, r.desc + '%' + (r.desc !== r.auto ? ' (manual; volumen daría ' + r.auto + '%)' : ''))),
       h('div', { class: 'dato' }, h('span', {}, h('b', {}, 'Total')), h('span', {}, h('b', {}, pesos(r.total)))),
       h('pre', {}, txt),
-      h('div', { class: 'row' },
+      h('div', { class: 'row acciones-cot' },
         h('button', { class: 'sec', onclick: async () => { try { await navigator.clipboard.writeText(txt); toast('Copiado'); } catch (_) { toast('No pude copiar'); } } }, 'Copiar texto'),
         h('button', { class: 'sec', onclick: () => { if (!r.lineas.length) return toast('Agregá al menos un producto'); descargarPdfCot(e, { ...C, fecha: hoy() }); } }, ico('download', 16), ' Descargar PDF'),
         db && !e.no_contactar && h('button', { class: 'sec', onclick: ev => copiarLinkCotizacion(e, C, r, ev.currentTarget) }, 'Copiar link del PDF')),
-      db && typeof hayWA === 'function' && hayWA(e) && !e.no_contactar && !e.sin_whatsapp && h('div', { class: 'row' },
+      db && typeof hayWA === 'function' && hayWA(e) && !e.no_contactar && !e.sin_whatsapp && h('div', { class: 'row acciones-cot' },
         h('button', { class: 'ok', onclick: ev => mandarCotizacionWA(e, C, r, ev.currentTarget) }, ico('message', 18), ' Mandar PDF por WhatsApp')),
-      h('div', { class: 'row' },
+      h('div', { class: 'row acciones-cot' },
         h('button', { onclick: ev => {
           if (!r.lineas.length) return toast('Agregá al menos un producto');
           if (ev.currentTarget.disabled) return; ev.currentTarget.disabled = true;
@@ -664,18 +671,21 @@ function vVentas(app, arg) {
   const delMes = act.filter(v => v.fecha.startsWith(mes)), gan = delMes.filter(v => v.ganancia != null);
   app.append(h('div', { class: 'kpis' }, kpi(pesos(delMes.reduce((a, v) => a + v.total, 0)), 'vendido este mes'), kpi(delMes.length, 'ventas este mes'),
     kpi(gan.length ? pesos(gan.reduce((a, v) => a + v.ganancia, 0)) : '—', 'ganancia del mes (ya descontadas comisiones)'),
-    kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago')));
-  app.append(graficoVentas(act));
-  if (typeof seccionGananciaProducto === 'function') seccionGananciaProducto(app);
-  if (typeof seccionGastos === 'function') { seccionGastos(app); seccionCanalesVenta(app); seccionPronostico(app); }
-  app.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
+    kpi(S.ventas.filter(v => v.estado === 'Falta pago').length, 'falta pago', S.ventas.some(v => v.estado === 'Falta pago') ? 'bad' : '', '#/ventas/falta')));
+  // los números van DESPUÉS de la lista (8/12): en el celular la lista de ventas quedaba al fondo de todo
+  const analisis = h('div', { id: 'ventas-numeros' });
+  analisis.append(h('h2', {}, 'Números del negocio'), graficoVentas(act));
+  if (typeof seccionGananciaProducto === 'function') seccionGananciaProducto(analisis);
+  if (typeof seccionGastos === 'function') { seccionGastos(analisis); seccionCanalesVenta(analisis); seccionPronostico(analisis); }
+  analisis.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
+  app.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/ventas', onclick: ev => { ev.preventDefault(); analisis.scrollIntoView({ behavior: 'smooth' }); } }, ico('chart', 18), ' Ver números del negocio')));
   if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   const tarjetaVenta = v => h('div', { class: 'card' },
     h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [fmtF(v.fecha), v.ciudad, v.pago].filter(Boolean).join(' · '))), h('b', {}, pesos(v.total))),
     h('small', {}, resumenItems(v.items) + (typeof detalleGanancia === 'function' ? detalleGanancia(v) : v.ganancia != null ? ' · ganancia ' + pesos(v.ganancia) : '')),
     typeof cobroVenta === 'function' ? cobroVenta(v) : null,
-    h('div', { class: 'row' }, h('select', { onchange: ev => { const antes = v.estado; if (ev.target.value === 'Cancelado' && !confirm('¿Cancelar la venta de ' + v.cliente + ' por ' + pesos(v.total) + '? Vuelve el stock y deja de contar en los números.')) { ev.target.value = antes; return; } v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
-      /^archivo:/.test(v.comprobante || '') ? null : h('input', { placeholder: 'Comprobante (nº o link)', 'aria-label': 'Comprobante', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
+    h('div', { class: 'row' }, h('select', { 'aria-label': 'Estado de la venta', onchange: ev => { const antes = v.estado; if (ev.target.value === 'Cancelado' && !confirm('¿Cancelar la venta de ' + v.cliente + ' por ' + pesos(v.total) + '? Vuelve el stock y deja de contar en los números.')) { ev.target.value = antes; return; } v.estado = ev.target.value; if (v.estado === 'Entregado' && !v.entregado_en) v.entregado_en = hoy(); guardar(); toast('Estado: ' + v.estado); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, ESTADOS_VENTA.map(x => h('option', { value: x, selected: x === v.estado }, x))),
+      /^archivo:/.test(v.comprobante || '') ? null : h('input', { placeholder: 'O escribí el nº de comprobante', 'aria-label': 'Número de comprobante', value: v.comprobante || '', onchange: ev => { v.comprobante = ev.target.value; guardar(); } })),
     h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha'));
   // lista con filtro por estado y buscador (de a 30)
   if (S.ventas.length) {
@@ -701,6 +711,7 @@ function vVentas(app, arg) {
     app.append(h('h3', {}, 'Ventas'), chips, buscar, cuenta, lista); pintar();
   }
   if (typeof seccionPagosMP === 'function') seccionPagosMP(app);
+  app.append(analisis);
 }
 /* Mejora 8: lo vendido mes a mes (últimos 12) y el ticket promedio. Sin canceladas. */
 function graficoVentas(act) {
