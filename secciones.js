@@ -187,8 +187,8 @@ function borrador(a) {
   }
   if (a.tipo === 'Tarea vencida') return 'Buenas! ¿Cómo va? Te escribo para retomar lo que hablamos 🙌';
   if (a.p === 3) return 'Gracias! Cualquier cosa me escribís 🙌';
-  if (/cat[aá]logo|info|propuesta|pasame|mandame/i.test(a.texto || '')) return 'Buenas! Te paso el catálogo con los precios 🙌\n---\nCualquier duda me escribís';
-  return 'Buenas! Gracias por responder 🙌\n---\n¿Querés que te pase el catálogo con los precios?';
+  if (/cat[aá]logo|info|propuesta|pasame|mandame/i.test(a.texto || '')) return 'Buenas! Te paso el catálogo con los precios 🙌\n\nCualquier duda me escribís';
+  return 'Buenas! Gracias por responder 🙌\n\n¿Querés que te pase el catálogo con los precios?';
 }
 function canalPara(e, pref) {
   if (pref && ['whatsapp', 'instagram', 'mail', 'mercadolibre', 'facebook'].includes(pref)) return pref;
@@ -372,7 +372,7 @@ function mlObjetivo(e) {
 }
 /* Manda la respuesta por Mercado Libre sin salir del CRM (vía el Apps Script, que exige tu sesión). Pide confirmación antes. */
 async function enviarML(e, ta, key, boton) {
-  const obj = mlObjetivo(e), texto = ta.value.trim();
+  const obj = mlObjetivo(e), texto = textoSinRaya(ta.value).trim();
   if (!obj) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
   if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   boton.disabled = true;
@@ -454,7 +454,7 @@ function dialogoPlantillaWA(e) {
   });
 }
 async function enviarWA(e, ta, key, boton, plantilla) {
-  const texto = ta.value.trim();
+  const texto = textoSinRaya(ta.value).trim();
   if (!plantilla && !texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   const que = plantilla ? 'la plantilla "' + plantilla.nombre + '":\n\n' + plantilla.texto : ':\n\n' + texto;
   boton.disabled = true;
@@ -481,7 +481,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
    Solo se puede responder a quien escribió primero y dentro de las 24 h desde su último mensaje. */
 const hayMeta = (e, canal) => !!(e.campos && e.campos['meta_' + canal + '_id']);
 async function enviarMeta(e, canal, ta, key, boton) {
-  const texto = ta.value.trim(), nom = CANALES[canal][0];
+  const texto = textoSinRaya(ta.value).trim(), nom = CANALES[canal][0];
   if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   boton.disabled = true;
   try {
@@ -513,7 +513,7 @@ async function mandarMail(e, asunto, texto) {
   cambiar(e.id, { ultimo_contacto: ahora() });
 }
 async function enviarMail(e, ta, key, boton) {
-  const texto = ta.value.trim(); if (!texto) return (ta.focus(), toast('Escribí el mail primero'));
+  const texto = textoSinRaya(ta.value).trim(); if (!texto) return (ta.focus(), toast('Escribí el mail primero'));
   boton.disabled = true;
   try {
     await mandarMail(e, (ta._asunto && ta._asunto()) || 'Recover', texto);
@@ -562,7 +562,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); enviar.click(); } });
   const herr = [ia.boton, ...extras].filter(Boolean);
   const rapidas = typeof chipsRapidas === 'function' ? chipsRapidas(e, ta) : null;
-  return h('div', { class: 'envio' }, asuntoI, rapidas, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
+  return h('div', { class: 'envio' }, asuntoI, ta._etiqueta ? h('label', { class: 'envio-etq' }, ta._etiqueta) : null, ta, rapidas, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
 const idAviso = a => 'av-' + a.key.replace(/[^a-z0-9]/gi, '_');
 function tarjetaAviso(a) {
@@ -573,8 +573,8 @@ function tarjetaAviso(a) {
   return h('div', { class: 'card aviso p' + a.p, id: idAviso(a) },
     h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${hace(a.fecha)}`)),
     e ? h('a', { class: 'item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)) : h('b', {}, a.texto), e && h('small', {}, [e.etapa, e.rubro, lugar(e)].filter(Boolean).join(' · ')),
-    h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && a.tipo !== 'Cerrar' && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
-    e && !blq && h('div', {}, h('small', {}, 'Borrador de ' + CL().nombre + ' (editalo):'), bloqueEnvio(e, ta, a.canal, a.key, ia)),
+    h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && a.tipo !== 'Cerrar' && !(a.razon || '').includes(a.texto.slice(0, 60)) && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
+    e && !blq && (ta._etiqueta = 'Borrador de ' + CL().nombre + ' (editalo):', bloqueEnvio(e, ta, a.canal, a.key, ia)),
     blq && h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || ''))),
     h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(a.key, 'hecho'); if (a.tarea) { a.tarea.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
       h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 1) }); toast('Vuelve mañana'); ruta(); } }, 'Mañana'), prio,
@@ -824,6 +824,10 @@ const MENU = [
 const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', duplicados: 'Duplicados' };
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
 const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio', mercadolibre: 'ventas' };
+function menuTexto(n) {   // "Claudio · para resolver" → Claudio + "para resolver" chiquito; "Bandeja (WA · IG…)" → Bandeja + "WA · IG…"
+  const m = n.match(/^(.+?) \((.+)\)$/) || n.match(/^(.+?) · (.+)$/);
+  return h('span', { class: 'sp menu-txt' }, h('span', { class: 'menu-t' }, m ? m[1] : n), m ? h('small', { class: 'menu-sub' }, m[2]) : null);
+}
 function marcarMenu(v) {
   const cont = $('#menu-items'); if (!cont) return;
   const av = avisos(), tareasV = S.tareas.filter(t => !t.hecha && t.vence && t.vence < hoy()).length, sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
@@ -831,7 +835,7 @@ function marcarMenu(v) {
   const activo = ALIAS[v] || v, plano = MENU.flatMap(([, l]) => l);
   cont.replaceChildren(h('div', { class: 'marca' }, h('img', { src: 'logo.png', alt: 'Recover' }), h('small', {}, 'CRM')),
     ...MENU.map(([t, items]) => h('div', {}, h('h4', {}, t), items.map(([k, i, n]) => h('a', { href: '#/' + k, class: k === activo ? 'on' : '', 'aria-current': k === activo ? 'page' : null, onclick: cerrarMenu },
-      ico(i, 20), h('span', { class: 'sp' }, n), badge[k] ? h('em', { 'aria-label': badge[k] + ' pendientes' }, badge[k] > 99 ? '99+' : badge[k]) : null)))));
+      ico(i, 20), menuTexto(n), badge[k] ? h('em', { 'aria-label': badge[k] + ' pendientes' }, badge[k] > 99 ? '99+' : badge[k]) : null)))));
   const tabs = $('#tabs');
   tabs.replaceChildren(...TABS.map(([k, i, n]) => h('a', { href: '#/' + k, class: k === activo ? 'on' : '', 'data-t': k, 'aria-current': k === activo ? 'page' : null }, ico(i, 22), n, badge[k] ? h('em', {}, badge[k] > 99 ? '99+' : badge[k]) : null)),
     h('a', { href: '#/menu', onclick: ev => { ev.preventDefault(); abrirMenu(); } }, ico('menu', 22), 'Menú'));

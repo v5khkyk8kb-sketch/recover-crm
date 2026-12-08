@@ -36,7 +36,8 @@
     const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, o = document.createElement('span');
     o.className = 'onda'; o.style.cssText = `width:${d}px;height:${d}px;left:${ev.clientX - r.left - d / 2}px;top:${ev.clientY - r.top - d / 2}px`;
     if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
-    b.append(o); setTimeout(() => o.remove(), 600);
+    let capa = b.querySelector(':scope > .ondas'); if (!capa) { capa = document.createElement('span'); capa.className = 'ondas'; capa.setAttribute('aria-hidden', 'true'); b.append(capa); }   // capa que recorta la onda: el botón no necesita overflow:hidden
+    capa.append(o); setTimeout(() => o.remove(), 600);
   }, { passive: true });
 
   // --- cambio de pantalla: las secciones entran suave (solo al cambiar de pantalla, no al tocar un botón) ---

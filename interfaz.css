@@ -4,7 +4,7 @@
 :root{--ease:cubic-bezier(.2,.8,.2,1);--lev:0 1px 0 rgba(255,255,255,.35) inset,0 -3px 0 rgba(0,0,0,.28) inset}
 
 /* ---------- botones 3D ---------- */
-button,.btn{overflow:hidden;isolation:isolate;transform:translateZ(0);
+button,.btn{isolation:isolate;transform:translateZ(0);
   transition:transform .18s var(--ease),box-shadow .18s var(--ease),filter .18s var(--ease),background-color .18s;
   box-shadow:var(--lev),0 6px 18px rgba(25,227,255,.22),0 2px 0 rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button.sec,.btn.sec{box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 -2px 0 rgba(0,0,0,.3) inset,0 2px 0 rgba(0,0,0,.35)}
@@ -12,16 +12,18 @@ button.ok,.btn.ok{box-shadow:var(--lev),0 6px 18px rgba(61,255,163,.22),0 2px 0 
 button.bad,.btn.bad{box-shadow:var(--lev),0 6px 18px rgba(255,77,121,.28),0 2px 0 rgba(0,0,0,.35)}
 /* brillo que cruza el botón */
 button::after,.btn::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
-  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.28) 48%,transparent 66%);transform:translateX(-120%);transition:transform .6s var(--ease)}
-button.sec::after,.btn.sec::after{background:linear-gradient(115deg,transparent 30%,rgba(25,227,255,.18) 48%,transparent 66%)}
+  background:linear-gradient(115deg,transparent 0 38%,rgba(255,255,255,.28) 50%,transparent 62% 100%) no-repeat;background-size:300% 100%;background-position:100% 0;transition:background-position .7s var(--ease)}
+button.sec::after,.btn.sec::after{background-image:linear-gradient(115deg,transparent 0 38%,rgba(25,227,255,.18) 50%,transparent 62% 100%)}
 @media(hover:hover) and (pointer:fine){
   button:not(:disabled):hover,.btn:hover{transform:translateY(-2px);box-shadow:var(--lev),0 12px 28px rgba(25,227,255,.38),0 4px 0 rgba(0,0,0,.35)}
   button.sec:not(:disabled):hover,.btn.sec:hover{box-shadow:0 1px 0 rgba(255,255,255,.1) inset,0 -2px 0 rgba(0,0,0,.3) inset,0 10px 24px rgba(25,227,255,.22),0 4px 0 rgba(0,0,0,.35)}
-  button:not(:disabled):hover::after,.btn:hover::after{transform:translateX(120%)}
+  button:not(:disabled):hover::after,.btn:hover::after{background-position:0 0}
 }
 button:not(:disabled):active,.btn:active{transform:translateY(2px) scale(.98);box-shadow:0 2px 6px rgba(0,0,0,.35) inset,0 0 0 rgba(0,0,0,0);filter:brightness(.95);transition-duration:.06s}
 header button,#pie button{box-shadow:none}header button::after,#pie button::after{display:none}
 /* onda al tocar (celular y mouse) */
+.ondas{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:-1}
+a.item,#tabs a,#menu-items a,a.kpi{isolation:isolate}
 .onda{position:absolute;border-radius:50%;pointer-events:none;transform:scale(0);opacity:.45;background:radial-gradient(circle,rgba(255,255,255,.9),rgba(255,255,255,0) 70%);animation:onda .55s var(--ease) forwards;z-index:0}
 button.sec .onda,.btn.sec .onda,#tabs .onda,#menu-items .onda,a.item .onda{background:radial-gradient(circle,rgba(25,227,255,.75),rgba(25,227,255,0) 70%)}
 @keyframes onda{to{transform:scale(1);opacity:0}}
@@ -92,3 +94,15 @@ a.item:active{transform:scale(.985)}
 /* Mi cuenta (8/12) */
 .banner.ok{background:var(--ok-soft);color:var(--ok)}
 .cuenta-form{display:grid;gap:8px;margin:8px 0}
+/* revisión visual 8/12 (captura de Joaquín) */
+.menu-txt{display:flex;flex-direction:column;justify-content:center;min-width:0;line-height:1.2;gap:1px}
+.menu-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu-sub{display:block;font-size:11.5px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em;font-weight:400}
+#menu-items a.on .menu-sub{color:var(--text-2)}
+.envio-etq{display:block;font-size:13px;color:var(--text-2);margin:2px 0 6px}
+
+/* filas de filtros: cada botón mantiene su ancho y la fila se desliza con el dedo */
+.filtrocanal>button,.filtrocanal>.btn,.chips-filtro>button,.emb-periodo>button,.lt-filtros button{flex:0 0 auto;white-space:nowrap}
+/* filas que se deslizan: se desvanecen en el borde en vez de cortar un botón a la mitad */
+.filtrocanal,.chips-filtro{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px;scrollbar-width:none}
+.filtrocanal::-webkit-scrollbar,.chips-filtro::-webkit-scrollbar{display:none}
