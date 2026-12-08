@@ -561,7 +561,8 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   canal.addEventListener('change', pintar); pintar();
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); enviar.click(); } });
   const herr = [ia.boton, ...extras].filter(Boolean);
-  return h('div', { class: 'envio' }, asuntoI, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
+  const rapidas = typeof chipsRapidas === 'function' ? chipsRapidas(e, ta) : null;
+  return h('div', { class: 'envio' }, asuntoI, rapidas, ta, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
 const idAviso = a => 'av-' + a.key.replace(/[^a-z0-9]/gi, '_');
 function tarjetaAviso(a) {

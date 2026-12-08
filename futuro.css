@@ -320,3 +320,6 @@ table.stock input.cero{border-color:var(--bad);color:var(--bad)}
 .ml-chip-canceladas { background: var(--surface-2); color: var(--text-2); }
 .ml-venta.ml-problema { border-left: 3px solid var(--bad); }
 .ml-meta { color: var(--text-2); }
+.rapidas { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .35rem; }
+.rapidas .chip { cursor: pointer; border: 0; font: inherit; font-size: 12px; }
+.card.rapida textarea { width: 100%; }
