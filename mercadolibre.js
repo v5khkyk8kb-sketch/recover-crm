@@ -6,6 +6,7 @@ const ML_SUB = { ready_to_print: 'etiqueta lista para imprimir', printed: 'etiqu
   receiver_absent: 'no había nadie', returning_to_sender: 'volviendo al vendedor', returned: 'devuelto', stolen: 'robado', lost: 'perdido', damaged: 'dañado', claimed_me: 'el comprador reclamó', bad_address: 'dirección incorrecta' };
 const ML_GRUPOS = [['despachar', 'Para despachar', 'warn'], ['camino', 'En camino', ''], ['problema', 'Con problemas', 'bad'], ['entregadas', 'Entregadas (últimos 30 días)', 'ok'], ['canceladas', 'Canceladas', '']];
 let ML_TIMER = null;
+const sinMEestado = (v, m) => (m.tags || []).includes('no_shipping') ? ((m.tags || []).includes('delivered') || v.estado === 'Entregado' ? 'Entregado' : 'A coordinar con el comprador') : null;
 
 const esVentaML = v => /^o:/.test(String(v.externo_id || '')) || v.pago === 'Mercado Libre';
 function grupoML(v) {
@@ -22,8 +23,9 @@ const fechaLocalML = iso => { const d = new Date(iso); return isNaN(d) ? String(
 
 function tarjetaML(v) {
   const m = v.ml_envio || {}, g = grupoML(v);
-  const estado = v.estado === 'Cancelado' ? 'Cancelada' : ML_EST[m.estado] || (v.estado === 'Entregado' ? 'Entregado' : v.estado === 'Enviado' ? 'En camino' : 'Esperando datos de Mercado Libre');
-  const sub = ML_SUB[m.subestado] || '';
+  const estado = v.estado === 'Cancelado' ? 'Cancelada' : ML_EST[m.estado] || (sinMEestado(v, m)) || (v.estado === 'Entregado' ? 'Entregado' : v.estado === 'Enviado' ? 'En camino' : 'Esperando datos de Mercado Libre');
+  const sinME = (m.tags || []).includes('no_shipping');   // sin Mercado Envíos: la entrega se acuerda con el comprador
+  const sub = sinME ? 'entrega acordada con el comprador (sin Mercado Envíos)' + ((m.tags || []).includes('delivered') ? ' · ML la tiene como entregada' : v.estado === 'Entregado' ? ' · en ML todavía figura sin confirmar' : '') : ML_SUB[m.subestado] || '';
   const linea = [
     'Vendida el ' + fmtF(v.fecha),
     g === 'entregadas' && (m.entregado || v.entregado_en) ? 'entregada el ' + (m.entregado ? fechaML(m.entregado) : fmtF(v.entregado_en)) : null,
