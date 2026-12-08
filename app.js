@@ -337,6 +337,7 @@ function vHoy(app) {
   if (window.franjaClaudio) app.append(franjaClaudio());
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
+  if (typeof bloqueEnvios === 'function') { const b = bloqueEnvios(); if (b) app.append(b); }
   app.append(h('h2', {}, 'Respondieron — esperan respuesta'), ...resp.slice(0, 15).map(tarjeta));
   if (resp.length > 15) app.append(h('a', { href: '#/pipeline' }, `Ver las ${resp.length} en el pipeline`));
 }
@@ -456,6 +457,7 @@ function vEmpresa(app, id) {
     !e.no_contactar && window.hacerEmbajador && h('button', { class: (e.etiquetas || []).includes('embajador') ? '' : 'sec', onclick: () => hacerEmbajador(e, (e.etiquetas || []).includes('embajador')) }, ico('heart', 18), (e.etiquetas || []).includes('embajador') ? ' Es embajador (quitar)' : ' Hacer embajador'));
   app.append(h('div', { class: 'card' }, acciones, e.no_contactar && h('small', {}, 'Botones de mensaje ocultos por la marca No contactar.')));
   app.append(h('div', { id: 'escribir-ficha' }));
+  if (typeof resumenCompras === 'function') { const rc = resumenCompras(e); if (rc) app.append(rc); }
 
   const dato = (k, v) => v ? h('div', { class: 'dato' }, h('span', {}, k), h('span', {}, v)) : null;
   app.append(h('div', { class: 'card' }, dato('Rubro', e.rubro), dato('Lugar', lugar(e)), dato('Dirección', e.direccion), dato('Teléfono', [e.telefono, ...(e.telefonos_extra || [])].filter(Boolean).join(' · ')),
@@ -590,7 +592,8 @@ function vCotizar(app, arg) {
   const [id, qs] = (arg || '').split('?'), e = POR_ID.get(+id);
   if (!e) return app.append(vacio('No encontré esa empresa.', 'search', irA('#/contactos', 'Buscar en Contactos', false)));
   const previa = qs && S.cotizaciones.find(c => String(c.id) === new URLSearchParams(qs).get('c'));
-  const C = previa ? JSON.parse(JSON.stringify(previa)) : { items: [{ c: 'PIS-PRE', q: 1 }], desc: '', entrega: ENTREGAS[0], pago: PAGOS[0], nota: '' };
+  const rep = !previa && window.REPETIR && window.REPETIR.empresa === e.id ? window.REPETIR : null; window.REPETIR = null;   // "Repetir compra" desde la ficha
+  const C = previa ? JSON.parse(JSON.stringify(previa)) : rep ? { items: JSON.parse(JSON.stringify(rep.items)), desc: '', entrega: ENTREGAS.includes(rep.entrega) ? rep.entrega : ENTREGAS[0], pago: PAGOS.includes(rep.pago) ? rep.pago : PAGOS[0], nota: '' } : { items: [{ c: 'PIS-PRE', q: 1 }], desc: '', entrega: ENTREGAS[0], pago: PAGOS[0], nota: '' };
   if (previa && +C.desc === calcular(C.items, '').auto) C.desc = '';   // era el descuento por volumen: que se recalcule si cambian las unidades
   app.append(volver('#/empresa/' + e.id, e.nombre), h('h2', {}, 'Cotizar'));
   if (e.no_contactar) app.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'Está en No contactar (' + (e.no_contactar_motivo || 'sin motivo') + '). Podés registrar una venta si te escribió él, pero no se envía nada desde acá.')));

@@ -47,6 +47,7 @@ function seccionGastos(app) {
       h('button', { class: 'sec', type: 'button', 'aria-label': 'Mes anterior', onclick: () => { GASTOS_MES = mesMover(GASTOS_MES, -1); pintar(); } }, '‹'),
       h('b', { class: 'sp', style: 'text-align:center' }, mesNombre(ym)),
       h('button', { class: 'sec', type: 'button', 'aria-label': 'Mes siguiente', disabled: ym >= hoy().slice(0, 7), onclick: () => { GASTOS_MES = mesMover(GASTOS_MES, 1); pintar(); } }, '›'));
+    const bCont = h('button', { class: 'sec', type: 'button', onclick: () => exportarMesContador(ym) }, ico('download', 18), ' Planilla del mes para el contador');
     zona.replaceChildren(h('div', { class: 'card' }, nav,
       h('div', { class: 'kpis' }, kpi(pesos(gan), 'ganancia de las ventas'), kpi(pesos(gasto), 'gastos'), kpi(pesos(neto), 'resultado neto', neto >= 0 ? 'ok' : 'bad')),
       sinCosto ? h('small', {}, sinCosto + (sinCosto === 1 ? ' venta' : ' ventas') + ' sin costo cargado no suman a la ganancia.') : null,
@@ -60,7 +61,7 @@ function seccionGastos(app) {
           const { error } = await db.from('gastos').delete().eq('id', g.id);
           if (error) { ev.currentTarget.disabled = false; return alert('No se borró: ' + error.message); }
           GASTOS = GASTOS.filter(x => x.id !== g.id); toast('Gasto borrado'); pintar();
-        } }, 'Borrar')))) : h('small', {}, 'Sin gastos cargados en ' + mesNombre(ym) + '.')));
+        } }, 'Borrar')))) : h('small', {}, 'Sin gastos cargados en ' + mesNombre(ym) + '.'), h('div', { class: 'row' }, bCont)));
   };
   cargarGastos().then(pintar).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
@@ -115,4 +116,45 @@ function seccionPronostico(app) {
     h('div', { class: 'pron-lista' }, top.map(e => { const d = dias(e);
       return h('a', { class: 'row pron', href: '#/empresa/' + e.id }, h('div', { class: 'sp' }, h('b', {}, e.nombre), h('small', {}, e.etapa + (d != null ? ' · último contacto hace ' + d + (d === 1 ? ' día' : ' días') : ''))),
         h('b', { class: d != null && d > 7 ? 'tarde' : '' }, pesos(+e.valor_estimado))); }))));
+}
+
+/* ---- Hoy: pedidos pagados que esperan envío (2 días o más en rojo) ---- */
+function bloqueEnvios() {
+  const l = S.ventas.filter(v => v.estado === 'Para enviar').sort((a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')));
+  if (!l.length) return null;
+  const dias = v => Math.max(0, Math.round((Date.parse(hoy() + 'T12:00') - Date.parse(String(v.fecha).slice(0, 10) + 'T12:00')) / 864e5));
+  return h('div', {}, h('h2', {}, 'Pedidos pagados para enviar (' + l.length + ')'), ...l.slice(0, 10).map(v => { const d = dias(v);
+    return h('div', { class: 'card' + (d >= 2 ? ' venc' : '') }, h('div', { class: 'row' },
+      h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [resumenItems(v.items), v.ciudad, v.entrega, d ? 'vendida hace ' + d + (d === 1 ? ' día' : ' días') : 'vendida hoy'].filter(Boolean).join(' · '))),
+      h('button', { class: 'sec', type: 'button', onclick: ev => { if (!confirm('¿Marcar como Enviado el pedido de ' + v.cliente + '?')) return; ev.currentTarget.disabled = true; const antes = v.estado; v.estado = 'Enviado'; guardar(); toast('Marcado como Enviado'); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, 'Ya lo envié')),
+      v.empresa_id != null ? h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha') : null); }),
+    l.length > 10 ? h('a', { href: '#/ventas/enviar' }, 'Ver los ' + l.length + ' en Ventas') : '');
+}
+
+/* ---- Ficha: lo que compró este cliente y "Repetir compra" ---- */
+function resumenCompras(e) {
+  const l = S.ventas.filter(v => v.empresa_id === e.id && v.estado !== 'Cancelado').sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+  if (!l.length) return null;
+  const tot = l.reduce((a, v) => a + (+v.total || 0), 0), gan = l.filter(v => v.ganancia != null).reduce((a, v) => a + +v.ganancia, 0), ult = l[0];
+  const repetir = !e.no_contactar && (ult.items || []).some(i => i.c && PROD[i.c]) ? h('button', { class: 'sec', type: 'button', onclick: () => {
+    window.REPETIR = { empresa: e.id, items: ult.items.filter(i => i.c && PROD[i.c]).map(i => ({ c: i.c, q: +i.q || 1 })), entrega: ult.entrega, pago: ult.pago }; location.hash = '#/cotizar/' + e.id; } }, ico('receipt', 18), ' Repetir última compra') : null;
+  return h('div', { class: 'card compras' }, h('div', { class: 'kpis' }, kpi(pesos(tot), l.length === 1 ? 'compró (1 vez)' : 'compró (' + l.length + ' veces)'), kpi(gan ? pesos(gan) : '—', 'ganancia que dejó'), kpi(fmtF(ult.fecha), 'última compra')),
+    h('small', {}, 'Última: ' + resumenItems(ult.items) + ' · ' + pesos(ult.total) + ' · ' + ult.estado), repetir);
+}
+
+/* ---- Para el contador: un CSV del mes con ventas y gastos (y totales) ---- */
+function exportarMesContador(ym) {
+  const esc = x => { let t = String(x ?? ''); if (typeof x === 'string' && /^(=|@|\t|\r|[+-](?![\d\s]))/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const num = n => n == null || n === '' ? '' : String(Math.round(+n * 100) / 100).replace('.', ',');
+  const vs = S.ventas.filter(v => v.estado !== 'Cancelado' && String(v.fecha || '').startsWith(ym)).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const gs = (GASTOS || []).filter(g => String(g.fecha).startsWith(ym)).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+  const filas = [['VENTAS DE ' + mesNombre(ym).toUpperCase()], ['Fecha', 'Cliente', 'Productos', 'Total cobrado', 'Comisión', 'Costo', 'Ganancia', 'Forma de pago', 'Comprobante', 'Estado']];
+  vs.forEach(v => filas.push([fmtF(v.fecha), v.cliente, resumenItems(v.items), num(v.total), num(v.comision), num(v.costo), num(v.ganancia), v.pago, /^archivo:/.test(v.comprobante || '') ? 'Comprobante cargado en el CRM' : (v.mp_pago_id ? 'Mercado Pago ' + v.mp_pago_id : v.comprobante), v.estado]));
+  const sv = k => vs.reduce((a, v) => a + (+v[k] || 0), 0), tg = gs.reduce((a, g) => a + g.monto, 0), gan = sv('ganancia');
+  filas.push(['Total', '', vs.length + ' ventas', num(sv('total')), num(sv('comision')), num(sv('costo')), num(gan)], [], ['GASTOS'], ['Fecha', 'Categoría', 'Detalle', 'Monto']);
+  gs.forEach(g => filas.push([fmtF(g.fecha), g.categoria, g.detalle, num(g.monto)]));
+  filas.push(['Total', '', gs.length + ' gastos', num(tg)], [], ['RESULTADO'], ['Ganancia de las ventas', num(gan)], ['Gastos', num(tg)], ['Resultado neto', num(gan - tg)]);
+  if (vs.some(v => v.ganancia == null)) filas.push(['Ojo: ' + vs.filter(v => v.ganancia == null).length + ' ventas no tienen costo cargado y no suman a la ganancia.']);
+  const csv = 'sep=;\n' + filas.map(f => f.map(esc).join(';')).join('\n');
+  h('a', { href: URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' })), download: 'recover-' + ym + '-contador.csv' }).click();
 }
