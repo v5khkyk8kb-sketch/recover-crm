@@ -142,7 +142,8 @@ function seccionPagosMP(app) {
     const j = await mpLlamar({ accion: 'sync' });
     revisar.disabled = false; revisar.textContent = 'Revisar pagos ahora';
     if (!j.ok) return alert(j.error);
-    toast(j.revisados + ' pagos revisados' + (j.ventas_pagadas ? ' · ' + j.ventas_pagadas + ' ventas pagadas' : ''));
+    toast(j.revisados + ' pagos revisados' + (j.ventas_pagadas ? ' · ' + j.ventas_pagadas + ' ventas pagadas' : '')
+      + (j.fallas ? ' · ' + j.fallas + ' no se pudieron guardar (probá de nuevo en un rato)' : ''));
     PAGOS_MP = null; await refrescarVentas(true); ruta();
   } }, 'Revisar pagos ahora');
   app.append(h('h3', {}, 'Pagos de Mercado Pago'), h('small', { class: 'directo' }, 'Entran solos cada 15 minutos (y al instante cuando pagan un link del CRM). Los que no vienen de un link se asignan a su venta acá.'), h('div', { class: 'row' }, revisar), zona);
@@ -158,7 +159,7 @@ function seccionPagosMP(app) {
     const EST = { approved: 'aprobado', pending: 'pendiente', in_process: 'en proceso', rejected: 'rechazado', refunded: 'devuelto', cancelled: 'cancelado', charged_back: 'contracargo' };
     zona.replaceChildren(...PAGOS_MP.map(p => {
       const venta = p.venta_id && S.ventas.find(v => v.id === p.venta_id);
-      const sel = !p.venta_id && p.estado === 'approved' && pendientes.length ? h('select', { 'aria-label': 'Venta de este pago' }, h('option', { value: '' }, 'Asignar a la venta…'),
+      const sel = !p.venta_id && p.estado === 'approved' && pendientes.length ? h('select', { class: 'crece', 'aria-label': 'Venta de este pago' }, h('option', { value: '' }, 'Asignar a la venta…'),
         pendientes.slice().sort((a, b) => Math.abs(a.total - p.monto) - Math.abs(b.total - p.monto)).map(v => h('option', { value: v.id }, v.cliente + ' · ' + pesos(v.total) + ' · ' + fmtF(v.fecha)))) : null;
       return h('div', { class: 'card' + (p.estado === 'approved' && !p.venta_id ? ' aviso p1' : '') },
         h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, pesos(p.monto) + ' · ' + (EST[p.estado] || p.estado)), h('small', {}, [p.pagador, p.metodo, p.fecha && fmtF(String(p.fecha).slice(0, 10))].filter(Boolean).join(' · '))),

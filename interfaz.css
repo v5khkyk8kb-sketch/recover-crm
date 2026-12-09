@@ -117,3 +117,6 @@ tr.stock-pl td{padding-top:0;border-top:0}
 .stock-local-fila .sp small{display:block;color:var(--text-2);font-size:12px}
 .stock-local-fila b{font-family:var(--mono);font-size:16px}
 .stock-local-fila.sin b{color:var(--bad)}
+/* un select dentro de una fila no puede ser más ancho que su tarjeta (ej. "Asignar a la venta…" en Pagos de Mercado Pago, en el celular) */
+.row>select{min-width:0;max-width:100%}
+.row>select.crece{flex:1 1 12rem}
