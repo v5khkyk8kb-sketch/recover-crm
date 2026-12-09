@@ -78,7 +78,8 @@ a.kpi:active{transform:scale(.97)}
 /* ---------- desplegables (embudo, etc.) ---------- */
 details>summary{transition:background .2s}
 @media(hover:hover){details.emb-det>summary:hover{background:rgba(25,227,255,.06)}}
-details[open]>.emb-cuerpo{animation:subir .25s var(--ease) both}
+details[open]>.emb-cuerpo{animation:bajarSuave .25s var(--ease) both}
+@keyframes bajarSuave{from{transform:translateY(-6px)}to{transform:none}}   /* sin opacidad: si la animación no corre, el contenido igual se ve */
 a.item{transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
 a.item:active{transform:scale(.985)}
 
@@ -106,3 +107,13 @@ a.item:active{transform:scale(.985)}
 /* filas que se deslizan: se desvanecen en el borde en vez de cortar un botón a la mitad */
 .filtrocanal,.chips-filtro{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px;scrollbar-width:none}
 .filtrocanal::-webkit-scrollbar,.chips-filtro::-webkit-scrollbar{display:none}
+/* stock conectado a la planilla del local (8/12) */
+tr.stock-pl td{padding-top:0;border-top:0}
+.stock-pl-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:-2px 0 8px}
+.stock-pl-in small{color:var(--text-2)}
+.stock-pl-in select{flex:1 1 220px;min-height:38px;padding:6px 10px;font-size:14px}
+.stock-local-fila{padding:8px 0;border-bottom:1px solid var(--border);gap:12px}
+.stock-local-fila:last-child{border-bottom:0}
+.stock-local-fila .sp small{display:block;color:var(--text-2);font-size:12px}
+.stock-local-fila b{font-family:var(--mono);font-size:16px}
+.stock-local-fila.sin b{color:var(--bad)}

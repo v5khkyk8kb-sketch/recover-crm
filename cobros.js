@@ -250,11 +250,22 @@ let STOCK = null;   // codigo → { stock, stock_min }
 async function cargarStock(forzar) {
   if (STOCK && !forzar) return STOCK;
   if (!db) return (STOCK = {});
-  const { data, error } = await db.from('productos').select('codigo,nombre,stock,stock_min').order('id');
+  let { data, error } = await db.from('productos').select('codigo,nombre,stock,stock_min,planilla_nombre,stock_planilla,planilla_at').order('id');
+  if (error && /planilla/.test(error.message)) ({ data, error } = await db.from('productos').select('codigo,nombre,stock,stock_min').order('id'));   // antes de la conexión 31
   if (error) throw new Error(/stock/.test(error.message) ? 'Falta correr db/conexiones/25-stock.sql' : error.message);
   STOCK = Object.fromEntries((data || []).map(p => [p.codigo, p]));
   return STOCK;
 }
+/* Planilla de stock del local ("JOAQUIN CROSSA", conexión 31): la lee el Apps Script cada 30 min. Solo lectura. */
+let PLANILLA = null;
+const normStock = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+async function cargarPlanilla() {
+  if (!db) return (PLANILLA = { filas: [], info: null });
+  const [f, c] = await Promise.all([db.from('stock_planilla').select('fila,seccion,producto,cantidad,cantidad_txt,posiciones').order('fila'), db.from('config').select('valor').eq('clave', 'stock_planilla').maybeSingle()]);
+  PLANILLA = { filas: f.error ? [] : (f.data || []), info: c.data ? c.data.valor : null, falta: !!f.error };
+  return PLANILLA;
+}
+const filaPlanillaDe = p => { if (!PLANILLA) return null; const k = normStock(p.planilla_nombre || p.nombre); return PLANILLA.filas.find(f => normStock(f.producto) === k && f.cantidad != null) || null; };
 // aviso en Cotizar si se cotiza más de lo que hay
 function avisoStock(items) {
   const caja = h('div');
@@ -269,8 +280,8 @@ function avisoStock(items) {
 function seccionStock(app) {
   if (!db) return;
   const zona = h('div', { class: 'card' }, esqueleto(2));
-  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Cargá cuántas unidades hay. Cada venta (del CRM o de Mercado Libre) las descuenta sola, una venta cancelada las devuelve, y cuando llega al mínimo te avisa por Telegram. Vacío = ese producto no se controla.'), zona);
-  cargarStock(true).then(st => {
+  app.append(h('h2', {}, 'Stock'), h('small', { class: 'directo' }, 'Cada venta (del CRM o de Mercado Libre) descuenta sola, una cancelada devuelve, y al llegar al mínimo te avisa por Telegram. Si el producto está en la planilla del local, el número se actualiza solo cuando cambia la planilla. Vacío = no se controla.'), zona);
+  Promise.all([cargarStock(true), cargarPlanilla().catch(() => null)]).then(([st]) => {
     if (!document.body.contains(zona)) return;
     zona.replaceChildren(h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Producto', 'Hay', 'Avisar con'].map(t => h('th', {}, t)))),
       h('tbody', {}, Object.values(st).map(p => {
@@ -287,7 +298,46 @@ function seccionStock(app) {
         };
         const iS = h('input', { type: 'number', min: 0, inputmode: 'numeric', placeholder: '—', value: p.stock ?? '', 'aria-label': 'Unidades de ' + p.nombre, class: p.stock != null && p.stock <= p.stock_min ? 'cero' : '', onchange: ev => guardarCampo('stock', ev.target) });
         const iM = h('input', { type: 'number', min: 0, inputmode: 'numeric', value: p.stock_min ?? 1, 'aria-label': 'Mínimo de ' + p.nombre, onchange: ev => guardarCampo('stock_min', ev.target) });
-        return h('tr', {}, h('td', {}, p.nombre), h('td', {}, iS), h('td', {}, iM));
-      }))));
+        const filaP = h('tr', { class: 'stock-pl' }, h('td', { colspan: 3 }, lineaPlanilla(p)));
+        return [h('tr', {}, h('td', {}, p.nombre), h('td', {}, iS), h('td', {}, iM)), PLANILLA && PLANILLA.filas.length ? filaP : null];
+      }).flat().filter(Boolean))));
+  }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
+}
+
+/* Debajo de cada producto: con qué fila de la planilla del local está conectado (automático por nombre o elegido a mano). */
+function lineaPlanilla(p) {
+  const auto = PLANILLA.filas.find(f => normStock(f.producto) === normStock(p.nombre) && f.cantidad != null);
+  const actual = filaPlanillaDe(p);
+  const sel = h('select', { 'aria-label': 'Fila de la planilla para ' + p.nombre, onchange: async ev => {
+    const v = ev.target.value || null;
+    const { error } = await db.from('productos').update({ planilla_nombre: v, stock_planilla: null }).eq('codigo', p.codigo);   // stock_planilla en blanco: la próxima lectura toma el número de esa fila
+    if (error) return toast('No se guardó: ' + error.message);
+    p.planilla_nombre = v; toast(v ? 'Conectado a "' + v + '": el número se toma en la próxima lectura (cada 30 min)' : 'Vuelve a buscarse por nombre');
+  } }, h('option', { value: '' }, auto ? 'Automático: ' + auto.producto : 'Elegí su fila en la planilla'),
+    PLANILLA.filas.filter(f => f.cantidad != null).map(f => h('option', { value: f.producto, selected: p.planilla_nombre === f.producto }, (f.seccion ? f.seccion + ' · ' : '') + f.producto + ' (' + f.cantidad_txt + ')')));
+  return h('div', { class: 'stock-pl-in' }, h('small', {}, actual ? 'En la planilla: ' + actual.cantidad_txt + (p.planilla_at ? ' · tomado ' + haceTiempo(p.planilla_at) : '') : 'En la planilla:'), sel);
+}
+const haceTiempo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
+
+/* Más → Stock del local: la planilla entera (perfumes, piscinas, Bioterra, llaveros, ropa…), con buscador y por bloques. */
+function seccionStockLocal(app) {
+  if (!db) return;
+  const zona = h('div', {}, esqueleto(2));
+  app.append(h('h2', {}, 'Stock del local'), zona);
+  cargarPlanilla().then(P => {
+    if (!document.body.contains(zona)) return;
+    if (P.falta || !P.filas.length) return zona.replaceChildren(h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Todavía no llegó la planilla del local ("JOAQUIN CROSSA"). Cuando se conecte, acá aparece todo lo que hay, con cantidades y posiciones, y se actualiza solo cada 30 minutos.')));
+    const info = P.info || {}, q = h('input', { type: 'search', placeholder: 'Buscar producto o posición', 'aria-label': 'Buscar en el stock del local' });
+    const lista = h('div');
+    const fila = f => h('div', { class: 'row stock-local-fila' + (f.cantidad === 0 ? ' sin' : '') }, h('span', { class: 'sp' }, f.producto, f.posiciones ? h('small', {}, 'Posición ' + f.posiciones) : null), h('b', {}, f.cantidad_txt || '—'));
+    const grupos = () => { const g = new Map(); P.filas.forEach(f => { const k = f.seccion || 'Otros'; if (!g.has(k)) g.set(k, []); g.get(k).push(f); }); return g; };
+    const pintar = () => {
+      const t = normStock(q.value);
+      if (t) { const r = P.filas.filter(f => normStock(f.producto + ' ' + (f.posiciones || '') + ' ' + (f.seccion || '')).includes(t)); return lista.replaceChildren(h('div', { class: 'card' }, r.length ? r.map(fila) : vacio('Nada con "' + q.value + '"', 'search'))); }
+      lista.replaceChildren(...[...grupos()].map(([sec, fs]) => desplegable('stock:' + sec, h('span', { class: 'emb-fase-tit' }, h('b', {}, sec), h('small', {}, fs.filter(f => f.cantidad === 0).length ? fs.filter(f => f.cantidad === 0).length + ' sin stock' : 'todo con stock')), fs.length, () => [h('div', { class: 'card' }, fs.map(fila))])));
+    };
+    q.addEventListener('input', () => { clearTimeout(pintar.t); pintar.t = setTimeout(pintar, 120); });
+    zona.replaceChildren(h('small', { class: 'directo' }, 'Planilla "' + (info.hoja || 'JOAQUIN CROSSA') + '" · ' + P.filas.length + ' productos · se actualiza sola cada 30 min' + (info.sincronizado ? ' · última lectura ' + haceTiempo(info.sincronizado) : '') + '. Solo se lee: la planilla no se toca desde el CRM.'), q, lista);
+    pintar();
   }).catch(err => zona.replaceChildren(h('div', { class: 'banner bad' }, err.message)));
 }
