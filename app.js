@@ -128,6 +128,7 @@ function sincronizar() {
     }
     const tc = JSON.stringify(S.config.tc ?? null);
     if (VISTO.tc !== tc) { const { error } = await db.from('config').upsert({ clave: 'tc', valor: S.config.tc ?? null }); if (!error) VISTO.tc = tc; }
+    guardarPendientes();   // lo que no llegó queda guardado en el celular (y si llegó todo, se borra)
   });
 }
 // primera página con el total; el resto de las páginas en paralelo (antes iban una tras otra: ~2 s con 5.000+ empresas)
@@ -181,6 +182,14 @@ async function cargarDesdeBase() {
     config: { tc: (config.find(c => c.clave === 'tc') || {}).valor ?? null } };
   for (const t of Object.keys(COLS)) S[t].forEach(o => VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o))));
   VISTO.tc = JSON.stringify(S.config.tc ?? null);
+}
+// abrir la app sin señal: antes mostraba la pantalla de ingreso con "No pude leer la base… ¿Tu mail está en permitidos?" (parecía que te habían sacado)
+function pantallaSinRed() {
+  document.body.classList.remove('login');
+  $('#app').replaceChildren(h('div', { class: 'card', style: 'margin-top:24px;text-align:center' }, h('h2', {}, 'Sin señal'),
+    h('p', {}, 'No pude traer los datos del CRM. Apenas vuelva la conexión se carga solo. Lo que hayas dejado sin guardar sigue en el celular.'),
+    h('button', { type: 'button', onclick: () => location.reload() }, 'Reintentar')));
+  window.addEventListener('online', () => location.reload(), { once: true });
 }
 function pantallaLogin(msg) {
   document.body.classList.add('login');
@@ -248,14 +257,67 @@ async function reintentarPendientes() {
       const { error } = await db.from('empresas').update(fila).eq('id', id);
       if (!error) PEND_EMP.delete(id); else if (esSinRed(error.message)) return; else { PEND_EMP.delete(id); toast('No se guardó en la base: ' + error.message); }
     }
+    guardarPendientes();
     sincronizar();   // tareas, notas, cotizaciones y ventas pendientes
   } finally { reintentando = false; }
+}
+/* Lo pendiente queda guardado EN EL CELULAR (11/12, pedido de Joaquín): si cerrás la app sin señal, al abrirla de nuevo se recupera
+   y se sube solo. Se guarda lo nuevo entero y, de lo que ya existía, solo los campos que cambiaste (así no se pisa lo que cambió
+   otro, por ejemplo un pago de Mercado Pago). Al recuperar, si algo ya había llegado a la base (se cortó la respuesta), no se duplica. */
+const PEND_KEY = () => 'recover-pendientes:' + (CFG.url || 'local');
+let pendientesListos = false;   // hasta recuperar lo guardado al abrir, no se escribe encima (si no, se podría borrar lo pendiente)
+const CLAVES_REG = { mensajes: ['empresa_id', 'canal', 'direccion', 'fecha', 'resumen'], tareas: ['empresa_id', 'titulo', 'vence', 'tipo'], cotizaciones: ['empresa_id', 'fecha', 'total'], ventas: ['empresa_id', 'cliente', 'fecha', 'total'] };
+const firmaReg = (t, o) => JSON.stringify((CLAVES_REG[t] || []).map(c => { const v = o[c]; return v == null || v === '' ? null : String(v); }));
+function pendientesActuales() {
+  const filas = [];
+  for (const t of Object.keys(COLS)) for (const o of S[t] || []) {
+    const fila = aFila(t, o), js = JSON.stringify(fila);
+    if (VISTO[t].get(String(o.id)) === js) continue;
+    if (typeof o.id !== 'number') { filas.push({ t, nuevo: true, id: o.id, obj: JSON.parse(JSON.stringify(o)) }); continue; }
+    if (!VISTO[t].has(String(o.id))) continue;
+    const antes = JSON.parse(VISTO[t].get(String(o.id))), cambios = {};
+    for (const k of Object.keys(fila)) if (JSON.stringify(fila[k]) !== JSON.stringify(antes[k])) cambios[k] = fila[k];
+    if (Object.keys(cambios).length) filas.push({ t, nuevo: false, id: o.id, cambios });
+  }
+  return { filas, empresas: [...PEND_EMP] };
+}
+function guardarPendientes() {
+  if (!db || !pendientesListos) return;
+  try {
+    const p = pendientesActuales();
+    if (!p.filas.length && !p.empresas.length) localStorage.removeItem(PEND_KEY());
+    else localStorage.setItem(PEND_KEY(), JSON.stringify({ ...p, guardado: new Date().toISOString() }));
+  } catch (_) {}
+}
+function restaurarPendientes() {   // al abrir, con los datos recién traídos de la base; devuelve cuántas cosas recuperó
+  let p = null; try { p = JSON.parse(localStorage.getItem(PEND_KEY()) || 'null'); } catch (_) {}
+  if (!p) return 0;
+  let n = 0;
+  for (const x of p.filas || []) {
+    const lista = S[x.t]; if (!lista) continue;
+    if (x.nuevo) {
+      if (lista.some(o => String(o.id) === String(x.id))) continue;
+      const f = firmaReg(x.t, x.obj);
+      if (lista.some(o => typeof o.id === 'number' && firmaReg(x.t, o) === f)) continue;   // ya había llegado a la base: no se duplica
+      lista.push(x.obj); n++;
+    } else {
+      const o = lista.find(o => o.id === x.id); if (!o) continue;
+      for (const [k, v] of Object.entries(x.cambios || {})) { if (x.t === 'cotizaciones' && k === 'descuento') o.desc = v; else o[k] = v; }
+      n++;
+    }
+  }
+  for (const [id, fila] of p.empresas || []) {
+    PEND_EMP.set(id, { ...(PEND_EMP.get(id) || {}), ...fila });
+    const e = seed.empresas.find(x => x.id === id); if (e) Object.assign(e, fila);
+    n++;
+  }
+  return n;
 }
 function cambiar(id, cambios, detalle) {
   const e = POR_ID.get(id); if (!e) return;
   if (db) {
     Object.assign(seed.empresas.find(x => x.id === id), cambios);
-    const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => { if (!error) return; if (esSinRed(error.message)) PEND_EMP.set(id, { ...(PEND_EMP.get(id) || {}), ...fila }); avisarNoGuardo(error); });
+    const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => { if (!error) return; if (esSinRed(error.message)) { PEND_EMP.set(id, { ...(PEND_EMP.get(id) || {}), ...fila }); guardarPendientes(); } avisarNoGuardo(error); });
     const fila = { ...cambios, actualizado: new Date().toISOString() };
     if (cambios.campos) {   // 'campos' lo escribe también el webhook (IDs de Meta): se mezcla con lo que hay en la base para no borrarlo
       db.from('empresas').select('campos').eq('id', id).single().then(({ data, error }) => {
@@ -978,7 +1040,8 @@ function activarTiempoReal() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pedir(); });
   window.addEventListener('online', pedir); window.addEventListener('focus', pedir);
   window.addEventListener('online', reintentarPendientes); window.addEventListener('focus', reintentarPendientes);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reintentarPendientes(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reintentarPendientes(); else guardarPendientes(); });
+  window.addEventListener('pagehide', guardarPendientes);
   setInterval(async () => {                         // chequeo barato: solo mira el último id; si cambió, recién ahí trae todo
     if (document.hidden || refrescando) return;
     const { data } = await db.from('mensajes').select('id').order('id', { ascending: false }).limit(1);
@@ -1025,9 +1088,11 @@ async function tokenSesion() {            // token de la sesión actual; si venc
     const { data: { session } } = await db.auth.getSession();
     if (!session) return pantallaLogin();
     try { await cargarDesdeBase(); }
-    catch (e) { return pantallaLogin('No pude leer la base (' + e.message + '). ¿Tu mail está en la tabla "permitidos"?'); }
+    catch (e) { if (esSinRed(e.message)) return pantallaSinRed(); return pantallaLogin('No pude leer la base (' + e.message + '). ¿Tu mail está en la tabla "permitidos"?'); }
     if (!seed.empresas.length) return pantallaLogin('Entraste como ' + session.user.email + ' pero no veo datos: o ese mail no está autorizado, o falta cargar db/datos/*.sql.');
+    const recuperados = restaurarPendientes(); pendientesListos = true;
     armar();
+    if (recuperados) setTimeout(() => { toast(recuperados === 1 ? 'Había 1 cambio sin guardar de la última vez: se está guardando.' : 'Había ' + recuperados + ' cambios sin guardar de la última vez: se están guardando.'); reintentarPendientes(); }, 800);
     $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · ' + session.user.email;
   } else {
     try { seed = await (await fetch('data/seed.json')).json(); }

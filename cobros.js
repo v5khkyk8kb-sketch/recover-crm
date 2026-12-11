@@ -136,7 +136,7 @@ async function refrescarVentas(forzar, redibujar) {
     }
     if (cambio && (!forzar || redibujar) && /^#\/(ventas|mercadolibre)/.test(location.hash)) ruta();
     return cambio;
-  } catch (err) { if (forzar && !redibujar) toast('No pude traer las ventas: ' + err.message); return false; }
+  } catch (err) { if (forzar && !redibujar) toast('No pude traer las ventas: ' + textoError(err.message)); return false; }
 }
 function seccionPagosMP(app) {
   if (!db) return;
