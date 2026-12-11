@@ -909,7 +909,7 @@ function avisoNuevos(entrantes) {
   let el = document.getElementById('aviso-nuevos');
   if (!entrantes) { cuentaNuevos = 0; quienesNuevos = []; if (el) el.remove(); return; }
   cuentaNuevos += entrantes.length || 0;
-  entrantes.forEach(m => { const e = POR_ID.get(m.empresa_id), n = e ? e.nombre : 'un cliente'; if (!quienesNuevos.includes(n)) quienesNuevos.push(n); });
+  entrantes.forEach(m => { const e = POR_ID.get(m.empresa_id), n0 = e ? e.nombre : 'un cliente', n = n0.length > 26 ? n0.slice(0, 24).trim() + '…' : n0; if (!quienesNuevos.includes(n)) quienesNuevos.push(n); });   // nombres larguísimos se acortan: el aviso no tapa media pantalla
   if (!cuentaNuevos) { if (!el) cuentaNuevos = 0; else return; }
   const texto = (cuentaNuevos === 1 ? '1 mensaje nuevo' : cuentaNuevos ? cuentaNuevos + ' mensajes nuevos' : 'Hay cambios') + (quienesNuevos.length ? ' de ' + quienesNuevos.slice(0, 2).join(', ') + (quienesNuevos.length > 2 ? ' y ' + (quienesNuevos.length - 2) + ' más' : '') : '');
   const nuevo = h('div', { id: 'aviso-nuevos', role: 'status', 'aria-live': 'polite' }, ico('inbox', 18), h('span', { class: 'sp' }, texto),

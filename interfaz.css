@@ -157,3 +157,30 @@ button,.btn,.chip,summary,.kpi,#tabs a,#menu-items a{-webkit-user-select:none;us
 /* v74 · listas "nombre + datos" (Respuesta por rubro): una línea entre fila y fila, así se ve qué datos son de qué nombre cuando bajan de renglón */
 .lista-filas>.row+.row{border-top:1px solid var(--border);margin-top:6px;padding-top:6px}
 .lista-filas>.row>small{color:var(--text-2)}
+/* v75 · Embudo en celulares angostos (320–360 px): el nombre de cada fila nunca es más angosto que su palabra más larga ("publicaci/ones"); el valor largo baja de renglón */
+.emb-tabla .row{grid-template-columns:minmax(min-content,1fr) auto}
+.emb-tabla .row>.sp{overflow-wrap:normal}
+.emb-tabla .row>b{overflow-wrap:normal;word-break:normal}
+/* título de arriba en el celular: menos separación entre letras para que entre entero ("EMBUDO DE V…", "SEGUIMIENTO ESPEC…" a 390 px) */
+@media(max-width:480px){#tit{letter-spacing:.08em;font-size:11px}}
+@media(max-width:340px){#tit{white-space:normal;line-height:1.2;max-height:2.4em}}   /* 320 px: el título usa dos renglones en vez de cortarse */
+/* v75 · barra de abajo en celulares angostos: "Contactos" se salía de su pestaña y quedaba pegado a "Bandeja" (320 px) */
+@media(max-width:380px){#tabs a{font-size:11px;letter-spacing:0}}
+/* v75 · tema claro: los filtros de Ventas ("Falta pago", "Para enviar"…) tenían letra blanca sobre fondo blanco (invisibles) */
+:root[data-theme=light] button.chip:not(.activo){color:var(--text)}
+/* v75 · celular acostado: barras de arriba y de abajo más bajas (se comían 118 de 375 px); en la de abajo, ícono y nombre uno al lado del otro */
+@media (orientation:landscape) and (max-height:500px){
+  header{min-height:44px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+  #tabs a{min-height:42px;flex-direction:row;gap:6px}
+  #tabs em{position:static;margin-left:2px}   /* el numerito va al lado del nombre (arriba del ícono tapaba "Bandeja") */
+  body{padding-bottom:calc(52px + env(safe-area-inset-bottom))}
+}
+/* v75 · cartelito de abajo (#toast): con left:50% el navegador le daba solo media pantalla de ancho y quedaba angosto y altísimo; ahora toma el ancho que necesita */
+#toast{width:max-content}
+/* en el celular, si está el aviso "Mensajes nuevos · Actualizar" arriba, el cartelito va abajo (antes se tapaban uno al otro) */
+@media(max-width:899px){body:has(#aviso-nuevos) #toast{top:auto;bottom:calc(72px + env(safe-area-inset-bottom))}}
+/* el aviso de mensajes nuevos ocupa como mucho 2 renglones */
+#aviso-nuevos .sp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media(min-width:900px){#toast{max-width:min(90vw,560px)}}   /* en la compu, el cartelito largo no ocupa toda la pantalla */
+/* v75 · enlaces sueltos al lado de un título ("Ver embudo completo"): 40 px de alto para el dedo sin cambiar cómo se ven */
+.enlace-tactil{display:inline-flex;align-items:center;min-height:40px;padding:0 2px}
