@@ -61,6 +61,15 @@ function h(tag, attrs, ...kids) {
 }
 // replaceChildren/append del navegador escriben "null" o "false" como texto (h() ya los saca): usar con sinVacios(...) (11/12)
 const sinVacios = (...xs) => xs.flat().filter(x => x != null && x !== false);
+// sin señal (11/12): cada navegador lo dice distinto: "Failed to fetch" (Android/Chrome), "Load failed" (iPhone), "NetworkError…" (Firefox)
+const esSinRed = m => /failed to fetch|load failed|networkerror|network request failed|network error|err_internet|err_network/i.test(String(m || ''));
+const textoError = m => esSinRed(m) ? 'sin señal. Revisá la conexión y probá de nuevo.' : String(m || 'error desconocido');
+let ultimoAvisoSinRed = 0;
+function avisarNoGuardo(error) {   // un solo aviso, en castellano; lo que no se guardó queda pendiente y se reintenta (reintentarPendientes)
+  const m = error && error.message;
+  if (!esSinRed(m)) return toast('No se guardó en la base: ' + m);
+  if (Date.now() - ultimoAvisoSinRed > 8000) { ultimoAvisoSinRed = Date.now(); toast('Sin señal: todavía no se guardó. Se guarda solo cuando vuelva la conexión (no cierres la app).'); }
+}
 const hoy = () => ahora().slice(0, 10);   // fecha local del dispositivo (no UTC: después de las 21 h en Uruguay UTC daría mañana)
 const sumar = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const ahora = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -112,7 +121,7 @@ function sincronizar() {
         if (!nuevo && VISTO[t].has(String(o.id))) { const antes = JSON.parse(VISTO[t].get(String(o.id))); cambios = {}; for (const k of Object.keys(fila)) if (JSON.stringify(fila[k]) !== JSON.stringify(antes[k])) cambios[k] = fila[k]; }   // solo lo que cambió: no pisa lo que actualizó la base (pagos de MP, stock)
         if (!nuevo && !Object.keys(cambios).length) { VISTO[t].set(String(o.id), js); continue; }
         const { data, error } = nuevo ? await db.from(t).insert(fila).select('id').single() : await db.from(t).update(cambios).eq('id', o.id);
-        if (error) { toast('No se guardó en la base: ' + error.message); console.error(t, error); continue; }
+        if (error) { avisarNoGuardo(error); console.error(t, error); continue; }   // queda pendiente: se reintenta en la próxima sincronización
         if (nuevo) { const viejo = o.id; o.id = data.id; if (t === 'cotizaciones' && location.hash.includes(viejo)) location.hash = location.hash.replace(viejo, o.id); }
         VISTO[t].set(String(o.id), js);
       }
@@ -229,11 +238,24 @@ function armar() {
   POR_ID = new Map(todas.map(e => [e.id, e]));   // todas: la Bandeja y los avisos abren también las de MXC
   EMP = todas.filter(e => !esMXC(e));            // listas de Recover (Contactos, Pipeline, Prospección, Rendimiento…): sin los clientes de MXC
 }
+// cambios de empresas que no llegaron a la base por falta de señal: id → campos (se mezclan si cambiaste varias veces)
+const PEND_EMP = new Map();
+let reintentando = false;
+async function reintentarPendientes() {
+  if (!db || reintentando) return; reintentando = true;
+  try {
+    for (const [id, fila] of [...PEND_EMP]) {
+      const { error } = await db.from('empresas').update(fila).eq('id', id);
+      if (!error) PEND_EMP.delete(id); else if (esSinRed(error.message)) return; else { PEND_EMP.delete(id); toast('No se guardó en la base: ' + error.message); }
+    }
+    sincronizar();   // tareas, notas, cotizaciones y ventas pendientes
+  } finally { reintentando = false; }
+}
 function cambiar(id, cambios, detalle) {
   const e = POR_ID.get(id); if (!e) return;
   if (db) {
     Object.assign(seed.empresas.find(x => x.id === id), cambios);
-    const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => error && toast('No se guardó en la base: ' + error.message));
+    const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => { if (!error) return; if (esSinRed(error.message)) PEND_EMP.set(id, { ...(PEND_EMP.get(id) || {}), ...fila }); avisarNoGuardo(error); });
     const fila = { ...cambios, actualizado: new Date().toISOString() };
     if (cambios.campos) {   // 'campos' lo escribe también el webhook (IDs de Meta): se mezcla con lo que hay en la base para no borrarlo
       db.from('empresas').select('campos').eq('id', id).single().then(({ data, error }) => {
@@ -297,18 +319,26 @@ let rutaPrevia = null;
 // volver a la lista donde estabas (11/12): si de una lista (Bandeja, Contactos, Ventas…) entrás a una ficha o conversación y volvés
 // a esa misma lista, queda en el mismo lugar (antes saltaba arriba y en el celular había que bajar de nuevo). Desde el menú, arranca arriba.
 const DETALLE = /^#\/(hilo|empresa|cotizar|rama)\//;
-let volverA = null;   // { hash, y }: la lista que dejaste para entrar al detalle
+// Se recuerda QUÉ tocaste (el enlace a esa ficha o conversación y a qué altura de la pantalla estaba), no solo los píxeles:
+// en el celular las tarjetas de afuera de la pantalla no se dibujan (alturas estimadas) y en Bandeja pueden entrar mensajes arriba.
+let volverA = null;   // { hash, y, href, n, top }: la lista que dejaste, el enlace tocado (n = cuál, si hay varios iguales) y su altura en pantalla
+const enlacesA = href => [...document.querySelectorAll('#app a[href="' + href + '"]')];
 function ruta() {
   const [, v = 'hoy', arg] = location.hash.split('/');
   const previa = rutaPrevia, misma = previa === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
-  if (previa && !misma && !DETALLE.test(previa) && DETALLE.test(location.hash)) volverA = { hash: previa, y };
+  if (previa && !misma && !DETALLE.test(previa) && DETALLE.test(location.hash)) {
+    const iguales = enlacesA(location.hash), n = iguales.findIndex(a => { const r = a.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });   // la lista vieja todavía está: el que tocaste es el que se veía
+    volverA = { hash: previa, y, href: location.hash, n, top: n >= 0 ? iguales[n].getBoundingClientRect().top : null };
+  }
   const volviendo = !misma && !!volverA && !!previa && DETALLE.test(previa) && volverA.hash === location.hash;
   if (window.marcarMenu) marcarMenu(v);
   const app = $('#app'); app.replaceChildren();
   (VISTAS[v] || vHoy)(app, arg);
-  const destino = misma ? y : volviendo ? volverA.y : 0;
-  window.scrollTo(0, destino);
-  if (volviendo) requestAnimationFrame(() => window.scrollTo(0, destino));   // por si la lista terminó de armarse un instante después
+  window.scrollTo(0, misma ? y : volviendo ? volverA.y : 0);
+  if (volviendo && volverA.top != null) {
+    const ubicar = () => { const a = enlacesA(volverA.href)[volverA.n]; if (!a) return; a.scrollIntoView({ block: 'nearest' }); window.scrollBy(0, a.getBoundingClientRect().top - volverA.top); };
+    ubicar(); requestAnimationFrame(ubicar); setTimeout(ubicar, 160);   // otra vez cuando terminaron de dibujarse las tarjetas de alrededor
+  }
   if (window.actualizarTitulo) actualizarTitulo();
 }
 const chips = e => [
@@ -947,6 +977,8 @@ function activarTiempoReal() {
   // Red de seguridad: si se corta la conexión en vivo (celular dormido, wifi), al volver o cada 30 s se pone al día.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pedir(); });
   window.addEventListener('online', pedir); window.addEventListener('focus', pedir);
+  window.addEventListener('online', reintentarPendientes); window.addEventListener('focus', reintentarPendientes);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reintentarPendientes(); });
   setInterval(async () => {                         // chequeo barato: solo mira el último id; si cambió, recién ahí trae todo
     if (document.hidden || refrescando) return;
     const { data } = await db.from('mensajes').select('id').order('id', { ascending: false }).limit(1);

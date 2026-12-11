@@ -100,7 +100,7 @@ async function fusionarDup(queda, sale, boton, zona) {
     ruta(); if (location.hash.startsWith('#/duplicados')) window.scrollTo(0, y);   // siempre se redibuja (si cambiaste de pantalla, no queda cargando)   // …así que se vuelve a dibujar donde estabas
   } catch (err) {
     if (hecha) alert('Se fusionaron bien, pero no pude recargar los datos (' + err.message + '). Recargá la página.');
-    else { alert('No se fusionaron:\n' + err.message); boton.disabled = false; boton.replaceChildren(ico('check', 18), ' Quedarse con esta'); }
+    else { alert('No se fusionaron:\n' + textoError(err.message)); boton.disabled = false; boton.replaceChildren(ico('check', 18), ' Quedarse con esta'); }
   } finally { DUP_TRABAJANDO = false; }
 }
 

@@ -129,7 +129,8 @@ function vEmbajadores(app, arg) {
     EMP.filter(e => !enEmb(e) && (e.nombre + ' ' + (e.instagram || '') + ' ' + (e.email || '')).toLowerCase().includes(t)).slice(0, 6)
       .forEach(e => res.append(h('button', { class: 'sec', style: 'width:100%;justify-content:flex-start;margin-top:6px', onclick: () => hacerEmbajador(e) }, e.nombre + (e.instagram ? ' · @' + e.instagram : '') + ' · ' + e.etapa)));
   });
-  const nn = h('input', { placeholder: 'Nombre', 'aria-label': 'Nombre' }), ni = h('input', { placeholder: '@instagram', 'aria-label': 'Instagram' }), nt = h('input', { placeholder: 'Teléfono (opcional)', 'aria-label': 'Teléfono', inputmode: 'tel' });
+  const nn = h('input', { placeholder: 'Nombre', 'aria-label': 'Nombre' }), ni = h('input', { placeholder: '@instagram', 'aria-label': 'Instagram', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),   // el celular no le pone mayúscula al @usuario
+    nt = h('input', { placeholder: 'Teléfono (opcional)', 'aria-label': 'Teléfono', type: 'tel', inputmode: 'tel', autocomplete: 'off' });
   app.append(h('details', { class: 'card' }, h('summary', {}, [ico('heart', 18), ' Agregar embajador']), h('small', {}, 'Si ya está en el CRM:'), q, res,
     h('small', { style: 'display:block;margin-top:10px' }, 'Si es nuevo:'), nn, h('div', { class: 'row' }, ni, nt), h('button', { onclick: async ev => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await crearEmbajador(nn.value, ni.value, nt.value); } finally { b.disabled = false; } } }, 'Crear y agregar')));
 

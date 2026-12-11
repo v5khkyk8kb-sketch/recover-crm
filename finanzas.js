@@ -40,7 +40,7 @@ function seccionGastos(app) {
       bAdd.disabled = true;
       const { data, error } = await db.from('gastos').insert({ fecha: fFecha.value, categoria: fCat.value, monto, detalle: fDet.value.trim() || null }).select('id,fecha,categoria,monto,detalle').single();
       bAdd.disabled = false;
-      if (error) return alert('No se guardó el gasto: ' + error.message);
+      if (error) return alert('No se guardó el gasto: ' + textoError(error.message));
       GASTOS.unshift({ ...data, monto: +data.monto }); GASTOS_MES = data.fecha.slice(0, 7); toast('Gasto guardado'); pintar();
     } }, fFecha, fCat, fMonto, fDet, bAdd);
     const nav = h('div', { class: 'row' },
@@ -59,7 +59,7 @@ function seccionGastos(app) {
           if (!confirm('¿Borrar el gasto de ' + pesos(g.monto) + ' (' + g.categoria + ')?')) return;
           ev.currentTarget.disabled = true;
           const { error } = await db.from('gastos').delete().eq('id', g.id);
-          if (error) { ev.currentTarget.disabled = false; return alert('No se borró: ' + error.message); }
+          if (error) { ev.currentTarget.disabled = false; return alert('No se borró: ' + textoError(error.message)); }
           GASTOS = GASTOS.filter(x => x.id !== g.id); toast('Gasto borrado'); pintar();
         } }, 'Borrar')))) : h('small', {}, 'Sin gastos cargados en ' + mesNombre(ym) + '.'), h('div', { class: 'row' }, bCont)));
   };

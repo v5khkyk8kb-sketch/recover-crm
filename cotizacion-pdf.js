@@ -121,7 +121,7 @@ async function mandarCotizacionWA(e, C, r, boton) {
     cambiar(e.id, { ultimo_contacto: ahora() });
     registrarCotizacion(e, C, r);
     toast('Presupuesto enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); location.hash = '#/empresa/' + e.id;
-  } catch (err) { alert('No se envió el presupuesto:\n' + err.message); }
+  } catch (err) { alert('No se envió el presupuesto:\n' + textoError(err.message)); }
   finally { ENVIANDO_COT = false; boton.disabled = false; boton.textContent = antes; }
 }
 

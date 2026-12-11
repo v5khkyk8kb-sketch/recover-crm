@@ -157,7 +157,7 @@ function claudioGuardar(key) {
   if (!db || !CL().enBase) return;
   const c = CL(), r = c.res[key], p = c.prio[key];
   db.from('claudio_estado').upsert({ clave: key, estado: r ? r.est : null, hasta: r && r.hasta ? r.hasta : null, prio: p === undefined ? null : p, actualizado: new Date().toISOString() })
-    .then(({ error }) => error && toast('No se guardó en la base: ' + error.message));
+    .then(({ error }) => error && avisarNoGuardo(error));
 }
 // al mandar un mensaje desde un aviso: el de cobro vuelve en 3 días si no pagó; el de tarea vencida cierra la tarea
 function cerrarAvisoTrasEnviar(e, key) {
@@ -417,7 +417,7 @@ async function enviarML(e, ta, key, boton) {
     const explic = /blocked_by_conversation_initiated_by_seller/.test(m) ? 'Mercado Libre no deja que el vendedor abra la conversación con este comprador (límite de mensajes iniciados por el vendedor). Solo se puede escribir cuando el comprador escribe primero, o con los mensajes que ofrece Mercado Libre dentro de la compra, en la web o la app de Mercado Libre.'
       : /blocked_by_/.test(m) ? 'Mercado Libre bloqueó este mensaje (' + m.replace(/^.*?:\s*/, '') + '). Probá desde la web o la app de Mercado Libre.'
       : /not_found|404/i.test(m) ? 'Mercado Libre no encuentra esa pregunta o compra (puede estar vencida o ya respondida).' : '';
-    alert('No se envió a Mercado Libre:\n' + (explic ? explic + '\n\n(detalle: ' + m + ')' : m));
+    alert('No se envió a Mercado Libre:\n' + (explic ? explic + '\n\n(detalle: ' + m + ')' : textoError(m)));
   }
 }
 /* WhatsApp (Cloud API): manda directo desde el CRM por la Edge Function whatsapp-enviar (exige tu sesión). Pide confirmación antes.
@@ -488,7 +488,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + err.message); }
+  } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + textoError(err.message)); }
 }
 /* Facebook Messenger / Instagram: responde directo desde el CRM por la Edge Function meta-enviar (exige tu sesión). Pide confirmación.
    Solo se puede responder a quien escribió primero y dentro de las 24 h desde su último mensaje. */
@@ -508,7 +508,7 @@ async function enviarMeta(e, canal, ta, key, boton) {
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + err.message); }
+  } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + textoError(err.message)); }
 }
 /* Mail: sale de la cuenta de Gmail de Recover por el Apps Script (mismo que Mercado Libre; exige tu sesión). Sin abrir tu programa de correo. */
 const hayMail = e => !!(e.email && !e.mail_invalido && db && CFG.mlUrl);
@@ -533,7 +533,7 @@ async function enviarMail(e, ta, key, boton) {
     if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Mail enviado a ' + e.email); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + err.message); }
+  } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + textoError(err.message)); }
 }
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta.dataset.clave = e.id + '|' + String(key || 'hilo').split(':')[0];   // estable aunque llegue un mensaje nuevo (la clave del aviso cambia con la fecha)   // para conservar lo escrito si se actualiza la pantalla

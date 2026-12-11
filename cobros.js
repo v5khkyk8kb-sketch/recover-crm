@@ -4,8 +4,9 @@
    - "Pagos de Mercado Pago": lo que entró a la cuenta en los últimos 30 días; los que no vienen de un link se asignan a mano.
    La ganancia la calcula la base: total − costo de los productos (dólar del día para saunas) − comisión de ML o MP. */
 let PAGOS_MP = null;
-const mpLlamar = async cuerpo => {
-  const r = await fetch(CFG.url + '/functions/v1/mercadopago', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify(cuerpo) });
+const mpLlamar = async cuerpo => {   // nunca tira error: sin señal devuelve { ok: false } (antes "Revisar pagos ahora" quedaba en "Revisando…" para siempre)
+  let r; try { r = await fetch(CFG.url + '/functions/v1/mercadopago', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify(cuerpo) });
+  } catch (err) { return { ok: false, error: 'No se pudo hablar con Mercado Pago: ' + textoError(err.message) }; }
   return r.json().catch(() => ({ ok: false, error: 'Mercado Pago no respondió (' + r.status + ')' }));
 };
 const ultimoRecargo = () => { try { return localStorage.getItem('mp-recargo') || '0'; } catch (_) { return '0'; } };
@@ -81,7 +82,7 @@ function bloqueComprobante(v) {
     const camino = 'ventas/' + v.id + '/' + Date.now() + '.' + ext;
     const { error } = await db.storage.from('comprobantes').upload(camino, f, { contentType: f.type || undefined, upsert: false });
     if (error) { lbl.classList.remove('ocupado'); txt.replaceChildren(...textoSubir()); inp.value = '';
-      return alert('No se subió: ' + (/bucket|not found/i.test(error.message) ? 'falta correr db/conexiones/29-gastos.sql' : error.message)); }
+      return alert('No se subió: ' + (/bucket|not found/i.test(error.message) ? 'falta correr db/conexiones/29-gastos.sql' : textoError(error.message))); }
     v.comprobante = 'archivo:' + camino; v.estado = 'Para enviar'; guardar();
     if (v.empresa_id != null) nota(v.empresa_id, 'nota', 'interno', 'Pago por transferencia: comprobante cargado (' + pesos(v.total) + ')');
     toast('Venta pagada: pasó a "Para enviar"'); ruta();
@@ -172,7 +173,7 @@ function seccionPagosMP(app) {
           if (!sel.value) return toast('Elegí la venta');
           ev.currentTarget.disabled = true;
           const { data, error } = await db.rpc('mp_aplicar_pago', { p_id: p.id, p_venta: +sel.value });
-          if (error || !data || !data.ok) { ev.currentTarget.disabled = false; return alert('No se asignó: ' + ((error && error.message) || (data && data.error) || '')); }
+          if (error || !data || !data.ok) { ev.currentTarget.disabled = false; return alert('No se asignó: ' + textoError((error && error.message) || (data && data.error) || '')); }
           toast('Pago asignado: la venta pasó a "Para enviar"'); PAGOS_MP = null; await refrescarVentas(true); ruta();
         } }, 'Asignar')));
     }));
@@ -246,7 +247,7 @@ async function avisarEstadoVenta(v, antes) {
     const f = j.fila || {};
     if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ id: f.id || 'n' + Date.now(), empresa_id: e.id, canal: 'whatsapp', direccion: 'out', fecha: f.fecha || ahora(), resumen: f.resumen || texto.slice(0, 300), externo_id: f.externo_id || null }, j.aviso);
     toast('Le avisé a ' + e.nombre + ' que su pedido salió');
-  } catch (err) { alert('No se mandó el aviso:\n' + err.message); }
+  } catch (err) { alert('No se mandó el aviso:\n' + textoError(err.message)); }
 }
 
 /* Stock (7/12): se carga en Más → Stock; cada venta lo descuenta sola (base: ventas_stock) y avisa por Telegram al llegar al mínimo. */

@@ -194,3 +194,6 @@ button,.btn,.chip,summary,.kpi,#tabs a,#menu-items a{-webkit-user-select:none;us
 .fila-tarea input,.fila-tarea select{width:100%;min-width:0;margin:0}
 .fila-tarea+button{margin-top:10px}
 @media(min-width:700px){.fila-tarea{grid-template-columns:1fr 1fr 1fr}.fila-tarea label:last-child{grid-column:auto}}
+/* v77 · celular: las tarjetas que están fuera de la pantalla no se dibujan hasta que te acercás (Claudio 30→12 ms al abrir; Hoy y Tareas más rápido).
+   Solo las tarjetas sueltas de cada pantalla. .sin-cv lo apaga (lo usa el detector de la copia de prueba para mirar todas). */
+@media(max-width:899px){#app:not(.sin-cv)>.card,#app:not(.sin-cv)>details.card{content-visibility:auto;contain-intrinsic-size:auto 220px}}
