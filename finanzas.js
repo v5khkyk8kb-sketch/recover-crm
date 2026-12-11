@@ -114,7 +114,7 @@ function seccionPronostico(app) {
       kpi(tasa == null ? '—' : pesos(enJuego * tasa), 'esperable, según tu tasa real')),
     tasa == null ? h('small', {}, 'La tasa de cierre aparece cuando haya al menos 5 cotizaciones de hace más de 30 días (hoy: ' + viejas.length + ').') : h('small', {}, 'Tasa real: ' + compraron + ' de ' + viejas.length + ' cotizaciones de hace más de 30 días terminaron en venta.'),
     h('div', { class: 'pron-lista' }, top.map(e => { const d = dias(e);
-      return h('a', { class: 'row pron', href: '#/empresa/' + e.id }, h('div', { class: 'sp' }, h('b', {}, e.nombre), h('small', {}, e.etapa + (d != null ? ' · último contacto hace ' + d + (d === 1 ? ' día' : ' días') : ''))),
+      return h('a', { class: 'row pron', href: '#/empresa/' + e.id }, h('div', { class: 'sp' }, h('b', {}, e.nombre), h('small', {}, e.etapa + (d != null ? ' · último contacto hace ' + d + (d === 1 ? ' día' : ' días') : ''))),
         h('b', { class: d != null && d > 7 ? 'tarde' : '' }, pesos(+e.valor_estimado))); }))));
 }
 
@@ -125,7 +125,7 @@ function bloqueEnvios() {
   const dias = v => Math.max(0, Math.round((Date.parse(hoy() + 'T12:00') - Date.parse(String(v.fecha).slice(0, 10) + 'T12:00')) / 864e5));
   return h('div', {}, h('h2', {}, 'Pedidos pagados para enviar (' + l.length + ')'), ...l.slice(0, 10).map(v => { const d = dias(v);
     return h('div', { class: 'card' + (d >= 2 ? ' venc' : '') }, h('div', { class: 'row' },
-      h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [typeof esVentaML === 'function' && esVentaML(v) ? 'Mercado Libre' : null, resumenItems(v.items), v.ciudad, v.entrega, d ? 'vendida hace ' + d + (d === 1 ? ' día' : ' días') : 'vendida hoy'].filter(Boolean).join(' · '))),
+      h('div', { class: 'sp' }, h('b', {}, v.cliente), h('small', {}, [typeof esVentaML === 'function' && esVentaML(v) ? 'Mercado Libre' : null, resumenItems(v.items), v.ciudad, v.entrega, d ? 'vendida hace ' + d + (d === 1 ? ' día' : ' días') : 'vendida hoy'].filter(Boolean).join(' · '))),
       h('button', { class: 'sec', type: 'button', onclick: ev => { if (!confirm('¿Marcar como Enviado el pedido de ' + v.cliente + '?')) return; ev.currentTarget.disabled = true; const antes = v.estado; v.estado = 'Enviado'; guardar(); toast('Marcado como Enviado'); if (typeof avisarEstadoVenta === 'function') avisarEstadoVenta(v, antes); ruta(); } }, 'Ya lo envié')),
       v.empresa_id != null ? h('a', { href: '#/empresa/' + v.empresa_id }, 'Ver ficha') : null); }),
     l.length > 10 ? h('a', { href: '#/ventas/enviar' }, 'Ver los ' + l.length + ' en Ventas') : '');

@@ -318,7 +318,7 @@ function lineaPlanilla(p) {
     PLANILLA.filas.filter(f => f.cantidad != null).map(f => h('option', { value: f.producto, selected: p.planilla_nombre === f.producto }, (f.seccion ? f.seccion + ' · ' : '') + f.producto + ' (' + f.cantidad_txt + ')')));
   return h('div', { class: 'stock-pl-in' }, h('small', {}, actual ? 'En la planilla: ' + actual.cantidad_txt + (p.planilla_at ? ' · tomado ' + haceTiempo(p.planilla_at) : '') : 'En la planilla:'), sel);
 }
-const haceTiempo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
+const haceTiempo = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
 
 /* Más → Stock del local: la planilla entera (perfumes, piscinas, Bioterra, llaveros, ropa…), con buscador y por bloques. */
 function seccionStockLocal(app) {

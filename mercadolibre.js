@@ -17,7 +17,7 @@ function grupoML(v) {
   if (v.estado === 'Enviado' || s === 'shipped') return 'camino';
   return 'despachar';
 }
-const haceRato = iso => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
+const haceRato = iso => { if (!iso) return ''; const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : m < 1440 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' d'; };
 const fechaML = iso => iso ? fmtF(String(fechaLocalML(iso)).slice(0, 10)) : '';
 const fechaLocalML = iso => { const d = new Date(iso); return isNaN(d) ? String(iso) : d.toLocaleString('sv-SE', { timeZone: 'America/Montevideo' }); };
 

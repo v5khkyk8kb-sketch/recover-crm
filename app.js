@@ -314,7 +314,7 @@ function tareaFila(t, conEmpresa = true) {
   const e = POR_ID.get(t.empresa_id), d = t.vence ? dias(t.vence) : 0;
   return h('div', { class: 'card ' + (t.vence && d > 0 ? 'venc' : t.vence && d === 0 ? 'hoyc' : '') },
     h('div', { class: 'row' },
-      h('div', { class: 'sp' }, h('b', {}, t.titulo), h('small', {}, [t.vence && fmtF(t.vence) + (d > 0 ? ` (venció hace ${d} d)` : d === 0 ? ' (hoy)' : ''), t.hora, TIPO_NOM[t.tipo] || t.tipo].filter(Boolean).join(' · '))),
+      h('div', { class: 'sp' }, h('b', {}, t.titulo), h('small', {}, [t.vence && fmtF(t.vence) + (d > 0 ? ` (venció hace ${d} d)` : d === 0 ? ' (hoy)' : ''), t.hora, TIPO_NOM[t.tipo] || t.tipo].filter(Boolean).join(' · '))),
       t.vence && d >= 0 ? h('button', { class: 'sec mini', 'aria-label': 'Pasar a mañana', title: 'Pasar a mañana', onclick: () => { const antes = t.vence; t.vence = sumar(hoy(), 1); guardar(); ruta(); toastDeshacer('Pasada a mañana', () => { t.vence = antes; guardar(); ruta(); }); } }, 'Mañana') : null,
       h('button', { class: 'ok icon', 'aria-label': 'Marcar como hecha', onclick: () => { t.hecha = true; guardar(); ruta(); toastDeshacer('Tarea hecha', () => { t.hecha = false; t.hecha_en = null; guardar(); ruta(); }); } }, ico('check'))),
     t.detalle && h('small', {}, t.detalle),
@@ -460,7 +460,7 @@ function vEmpresa(app, id) {
   if (e.segmento_gabriel && !e.cliente) app.append(h('div', { class: 'banner warn' }, 'Segmento de Gabriel (socio): no va en tu prospección.'));
   if ((e.etiquetas || []).includes('revisar-motivo')) app.append(h('div', { class: 'banner warn' }, 'Está en no-contactar sin motivo: ¿cliente cerrado o dijo que no? Corregilo abajo.'));
   const tel = e.telefono, wa = tel && String(tel).replace(/\D/g, '');
-  const acciones = h('div', { class: 'row' },
+  const acciones = h('div', { class: 'row acciones-ficha' },
     tel && h('button', { class: 'sec', onclick: () => panelLlamada(e) }, ico('phone', 18), ' Llamar'),
     h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, ico('receipt', 18), ' Cotizar'),
     !e.no_contactar && window.bloqueEnvio && h('button', { onclick: () => escribirDesdeFicha(e) }, ico('message', 18), ' Escribir'),

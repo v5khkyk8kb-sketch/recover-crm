@@ -120,3 +120,22 @@ tr.stock-pl td{padding-top:0;border-top:0}
 /* un select dentro de una fila no puede ser más ancho que su tarjeta (ej. "Asignar a la venta…" en Pagos de Mercado Pago, en el celular) */
 .row>select{min-width:0;max-width:100%}
 .row>select.crece{flex:1 1 12rem}
+/* v73 · celular: arrastrar la esfera de Claudio (o mantener apretado) ya no selecciona texto ni abre "Copiar / Buscar" */
+.hero,.esfera{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html.arrastrando,html.arrastrando *{-webkit-user-select:none!important;user-select:none!important}
+/* botones, pestañas y tarjetas que son botones: tocarlos o mantenerlos apretados no selecciona su texto */
+button,.btn,.chip,summary,.kpi,#tabs a,#menu-items a{-webkit-user-select:none;user-select:none}
+@media (hover:none){#tabs a,#menu-items a,a.kpi,a.btn,.hero{-webkit-touch-callout:none}}
+/* v73 · la leyenda de la esfera va DEBAJO del dibujo, dentro de la misma caja (antes flotaba encima y los puntos y los hilos se dibujaban sobre el texto) */
+.hero{display:flex;flex-direction:column}
+.hero .esfera{flex:1 1 auto;min-height:0;height:auto}
+.hero .hero-leyenda{position:static;padding:9px 14px 11px;row-gap:6px;border-top:1px solid rgba(120,180,255,.14);background:rgba(3,8,16,.5)}
+@media(max-width:600px){.hero{height:340px}}
+@media(max-width:600px){.hero .hero-leyenda{display:grid;grid-template-columns:1fr 1fr;column-gap:12px}}
+/* v73 · celular: los botones de la ficha llenan cada fila (antes quedaban desparejos, de anchos distintos) */
+@media(max-width:600px){.acciones-ficha>*{flex:1 1 auto;justify-content:center}}
+/* casillas de los filtros: la casilla a la izquierda y el texto al lado (antes el texto caía debajo de la casilla) */
+.filtros label.row{flex-wrap:nowrap;align-items:flex-start;gap:8px}
+.filtros label.row input[type=checkbox]{flex:0 0 auto;margin-top:2px}
+/* nombre del cliente arriba de cada aviso: más fácil de tocar con el dedo (40 px de alto) sin cambiar cómo se ve */
+.card.aviso>a.item{padding:8px 0;margin:-8px 0 -4px}

@@ -59,13 +59,13 @@ function tarjetaSeg(e, H, sugerido) {
   const lugarTxt = [e.rubro, lugar(e)].filter(Boolean).join(' · ');
   const estado = h('small', {}, [ultimo ? 'Último contacto ' + hace(ultimo) : 'Sin contacto registrado', espera ? 'te escribió y falta tu respuesta' : (hl && hl.ultDir === 'out' ? 'sin respuesta' : '')].filter(Boolean).join(' · '));
   const proximo = sugerido ? null : h('div', { class: 'seg-prox' }, ico('clock', 16),
-    h('span', {}, paso ? [paso.titulo.split(' — ')[0], ' · ', paso.vence ? (d > 0 ? `venció hace ${d} d` : d === 0 ? 'hoy' : 'en ' + (-d) + ' d (' + fmtF(paso.vence) + ')') : 'sin fecha'] : 'Sin próximo paso: elegí cuándo seguir'));
+    h('span', {}, paso ? [paso.titulo.split(' — ')[0], ' · ', paso.vence ? (d > 0 ? `venció hace ${d} d` : d === 0 ? 'hoy' : 'en ' + (-d) + ' d (' + fmtF(paso.vence) + ')') : 'sin fecha'] : 'Sin próximo paso: elegí cuándo seguir'));
   const card = h('div', { class: clase }, head, lugarTxt && h('small', {}, lugarTxt), estado, proximo);
   if (blq) return card.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || 'sin motivo') + '. Sacala del seguimiento.')),
     h('button', { class: 'sec', onclick: () => toggleSeguimiento(e) }, 'Quitar del seguimiento')), card;
 
   if (sugerido) {
-    card.append(h('small', {}, 'Claudio sugiere: ' + (espera ? 'te respondió y no le contestaste.' : e.etapa + (ultimo ? ' hace ' + (dias(ultimo.slice(0, 10)) || 0) + ' d.' : '.'))),
+    card.append(h('small', {}, 'Claudio sugiere: ' + (espera ? 'te respondió y no le contestaste.' : e.etapa + (ultimo ? ' hace ' + (dias(ultimo.slice(0, 10)) || 0) + ' d.' : '.'))),
       h('div', { class: 'row' }, h('button', { onclick: () => toggleSeguimiento(e) }, [ico('star', 18), ' Seguimiento especial']), h('a', { class: 'btn sec', href: '#/hilo/' + e.id }, 'Ver conversación')));
     return card;
   }

@@ -65,7 +65,7 @@ function etapasEmbudo(app) {
     const d = sinTocar(e);
     return h('a', { class: 'card item emb-fila' + (frenado(e) ? ' venc' : ''), href: '#/empresa/' + e.id },
       h('div', { class: 'row' }, h('b', { class: 'sp' }, e.nombre), e.valor_estimado ? h('b', { class: 'emb-valor' }, pesos(e.valor_estimado)) : null),
-      h('small', {}, [e.rubro, lugar(e), e.etapa === 'Lead' ? (e.prioridad ? 'prioridad ' + e.prioridad : null) : d == null ? 'sin contacto registrado' : d === 0 ? 'contacto hoy' : 'último contacto hace ' + d + (d === 1 ? ' día' : ' días')].filter(Boolean).join(' · ')),
+      h('small', {}, [e.rubro, lugar(e), e.etapa === 'Lead' ? (e.prioridad ? 'prioridad ' + e.prioridad : null) : d == null ? 'sin contacto registrado' : d === 0 ? 'contacto hoy' : 'último contacto hace ' + d + (d === 1 ? ' día' : ' días')].filter(Boolean).join(' · ')),
       e.no_contactar ? h('span', { class: 'chip nc' }, 'No contactar') : null);
   }
   function fasePostventa() {

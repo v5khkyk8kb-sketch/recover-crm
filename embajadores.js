@@ -89,7 +89,7 @@ function tarjetaEmb(e, H) {
     h('div', { class: 'row' }, h('a', { class: 'sp', href: '#/empresa/' + e.id }, h('b', {}, e.nombre)), h('span', { class: 'chip' + (est === 'Activo' ? ' cli' : '') }, est)),
     h('small', {}, [e.instagram && '@' + e.instagram, dt.seguidores && dt.seguidores + ' seguidores', dt.codigo && 'código ' + dt.codigo].filter(Boolean).join(' · ') || 'Sin datos de red todavía'),
     h('small', {}, [ultimo ? 'Último contacto ' + hace(ultimo) : 'Sin contacto registrado', espera ? 'te escribió y falta tu respuesta' : '', dt.ultima ? 'última publicación ' + fmtF(dt.ultima) : ''].filter(Boolean).join(' · ')),
-    h('div', { class: 'seg-prox' }, ico('clock', 16), h('span', {}, paso ? [paso.titulo.split(' — ')[0], ' · ', paso.vence ? (d > 0 ? `venció hace ${d} d` : d === 0 ? 'hoy' : 'en ' + (-d) + ' d (' + fmtF(paso.vence) + ')') : 'sin fecha'] : 'Sin próximo paso: elegí cuándo seguir')));
+    h('div', { class: 'seg-prox' }, ico('clock', 16), h('span', {}, paso ? [paso.titulo.split(' — ')[0], ' · ', paso.vence ? (d > 0 ? `venció hace ${d} d` : d === 0 ? 'hoy' : 'en ' + (-d) + ' d (' + fmtF(paso.vence) + ')') : 'sin fecha'] : 'Sin próximo paso: elegí cuándo seguir')));
   if (blq) { card.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || 'sin motivo') + '. Sacalo de embajadores.')), h('button', { class: 'sec', onclick: () => hacerEmbajador(e, true) }, 'Quitar de embajadores')); return card; }
 
   const sel = h('select', { 'aria-label': 'Estado', onchange: ev => { const e2 = guardarEmb(e, { estado: ev.target.value }); programarEmb(e2); nota(e.id, 'nota', 'interno', 'Embajador: ' + ev.target.value); toast('Estado: ' + ev.target.value); ruta(); } },

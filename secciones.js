@@ -251,7 +251,7 @@ function registrarEnvio(e, canal, texto, key) {
 /* ---------- vistas ---------- */
 const COLOR_P = ['bad', 'warn', 'pri', 'mut'], NOM_P = ['P0 Crítico', 'P1 Alto', 'P2 Medio', 'P3 Bajo'];
 const chipP = p => h('span', { class: 'chip p' + p }, NOM_P[p]);
-const hace = f => { if (!f) return ''; const d = dias(f); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' d'; };
+const hace = f => { if (!f) return ''; const d = dias(f); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' d'; };
 
 
 /* ---------- esfera de Claudio: núcleo flotando con hilos de luz hacia cada cliente que espera ---------- */
@@ -308,19 +308,32 @@ function esfera(lista, nombre) {
     g.strokeStyle = 'rgba(200,235,255,.45)'; g.lineWidth = 1;
     for (let i = 0; i < 5; i++) { const a = rotY * 1.3 + i * Math.PI / 5; g.beginPath(); g.ellipse(cx0, cy0, Math.abs(Math.cos(a)) * rc, rc, 0, 0, 7); g.stroke(); }
     for (let i = -2; i <= 2; i++) { const yy = i * rc * .34, rr = Math.sqrt(Math.max(0, rc * rc - yy * yy)); g.beginPath(); g.ellipse(cx0, cy0 + yy, rr, rr * .22, 0, 0, 7); g.stroke(); }
-    g.fillStyle = 'rgba(220,240,255,.9)'; g.font = '600 ' + Math.round(rc * .36) + 'px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(nombre, cx0, cy0 + rc * 1.65);
+    // el nombre con sombra oscura: los hilos que pasan por atrás no lo tapan
+    g.fillStyle = 'rgba(220,240,255,.95)'; g.font = '600 ' + Math.round(rc * .36) + 'px system-ui,sans-serif'; g.textAlign = 'center';
+    g.shadowColor = 'rgba(2,6,14,.95)'; g.shadowBlur = 8; g.fillText(nombre, cx0, cy0 + rc * 1.65); g.shadowBlur = 0; g.shadowColor = 'transparent';
     vis.filter(v => v.z >= 0).forEach(v => { hilo(v); punto(v); });
     if (!quieto || !cv.dataset.listo) { cv.dataset.listo = 1; requestAnimationFrame(cuadro); }
   }
-  const cerca = ev => { const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; let mejor = null, d2 = 20 * 20; for (const v of vis) { const d = (v.px - x) ** 2 + (v.py - y) ** 2; if (d < d2) { d2 = d; mejor = v; } } return mejor && { v: mejor, x, y }; };
-  cv.addEventListener('pointerdown', ev => { drag = { x: ev.clientX, y: ev.clientY }; mov = 0; cv.setPointerCapture(ev.pointerId); });
+  // con el dedo el blanco es más grande (un dedo tapa ~40 px) que con el mouse
+  const cerca = (ev, radio = ev.pointerType === 'mouse' ? 20 : 30) => { const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; let mejor = null, d2 = radio * radio; for (const v of vis) { const d = (v.px - x) ** 2 + (v.py - y) ** 2; if (d < d2) { d2 = d; mejor = v; } } return mejor && { v: mejor, x, y }; };
+  // mientras se gira, nada de la página se puede seleccionar (en el celular, mantener apretado seleccionaba la leyenda como texto)
+  const soltar = () => { drag = null; document.documentElement.classList.remove('arrastrando'); };
+  cv.addEventListener('pointerdown', ev => {
+    drag = { x: ev.clientX, y: ev.clientY }; mov = 0; document.documentElement.classList.add('arrastrando');
+    try { cv.setPointerCapture(ev.pointerId); } catch (_) { /* puntero que ya no existe: se gira igual mientras esté adentro */ }
+    if (ev.pointerType === 'mouse') ev.preventDefault();   // con el mouse, arrastrar no empieza a marcar texto
+  });
   cv.addEventListener('pointermove', ev => {
     if (drag) { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; mov += Math.abs(dx) + Math.abs(dy); rotY += dx * .006; rotX = Math.max(-1, Math.min(1, rotX + dy * .004)); drag = { x: ev.clientX, y: ev.clientY }; }
+    if (ev.pointerType !== 'mouse') { hover = null; tip.classList.remove('on'); return; }   // con el dedo no hay "pasar por encima": el cartelito seguía al dedo y tapaba
     const c = cerca(ev); hover = c ? c.v.nd : null; cv.style.cursor = c ? 'pointer' : 'grab';
-    if (c) { const e = POR_ID.get(c.v.nd.a.emp); tip.textContent = (e ? e.nombre : c.v.nd.a.texto) + ' · ' + NOM_P[c.v.nd.a.p]; tip.style.left = Math.min(c.x + 12, W - 180) + 'px'; tip.style.top = (c.y + 12) + 'px'; tip.classList.add('on'); } else tip.classList.remove('on');
+    if (c) { const e = POR_ID.get(c.v.nd.a.emp); tip.textContent = (e ? e.nombre : c.v.nd.a.texto) + ' · ' + NOM_P[c.v.nd.a.p]; tip.style.left = Math.max(8, Math.min(c.x + 12, W - 188)) + 'px'; tip.style.top = Math.min(c.y + 12, H - 40) + 'px'; tip.classList.add('on'); } else tip.classList.remove('on');
   });
-  cv.addEventListener('pointerup', ev => { const fue = mov < 6; drag = null; if (!fue) return; const c = cerca(ev); if (!c) return;
+  cv.addEventListener('pointerup', ev => { const fue = mov < 6; soltar(); if (!fue) return; const c = cerca(ev); if (!c) return;
     const el = document.getElementById(idAviso(c.v.nd.a)); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('destacado'); setTimeout(() => el.classList.remove('destacado'), 1800); } });
+  // el celular se queda con el gesto cuando el dedo va para arriba/abajo (para mover la página): sin esto la esfera quedaba "agarrada" y dejaba de girar sola
+  cv.addEventListener('pointercancel', () => { soltar(); hover = null; tip.classList.remove('on'); });
+  cv.addEventListener('lostpointercapture', soltar);
   cv.addEventListener('pointerleave', () => { hover = null; tip.classList.remove('on'); });
   requestAnimationFrame(cuadro);
   return caja;
@@ -839,7 +852,7 @@ function marcarMenu(v) {
   const tabs = $('#tabs');
   tabs.replaceChildren(...TABS.map(([k, i, n]) => h('a', { href: '#/' + k, class: k === activo ? 'on' : '', 'data-t': k, 'aria-current': k === activo ? 'page' : null }, ico(i, 22), n, badge[k] ? h('em', {}, badge[k] > 99 ? '99+' : badge[k]) : null)),
     h('a', { href: '#/menu', onclick: ev => { ev.preventDefault(); abrirMenu(); } }, ico('menu', 22), 'Menú'));
-  const it = plano.find(x => x[0] === activo); $('#tit').textContent = TITULOS[v] || (it ? it[2].split(' (')[0] : '');
+  const it = plano.find(x => x[0] === activo); $('#tit').textContent = TITULOS[v] || (it ? it[2].split(' (')[0].split(' · ')[0] : '');   // "Claudio · para resolver" → "Claudio" (en el celular se cortaba "CLAUDIO · PARA R…")
   $('#menubtn').replaceChildren(ico('menu', 24)); $('#buscarbtn').replaceChildren(ico('search', 22));
   pintarPie(); cerrarMenu();
 }
@@ -995,7 +1008,7 @@ function vProspeccion(app) {
     const ta = h('textarea', { rows: 3 }, borradorContacto(x)), ia = botonIA(x.e, ta);
     app.append(h('div', { class: 'card' },
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/hilo/' + x.e.id }, h('b', {}, x.e.nombre), h('small', {}, [x.e.rubro, lugar(x.e)].filter(Boolean).join(' · '))),
-        h('span', { class: 'chip' }, x.toque === 1 ? 'Toque 1 · ¿lo vieron?' : 'Toque 2 · catálogo'), h('small', {}, 'hace ' + x.dias + ' d')),
+        h('span', { class: 'chip' }, x.toque === 1 ? 'Toque 1 · ¿lo vieron?' : 'Toque 2 · catálogo'), h('small', {}, 'hace ' + x.dias + ' d')),
       bloqueEnvio(x.e, ta, x.canal, x.key, ia),
       h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(x.key, 'pospuesto', { hasta: sumar(hoy(), 3) }); toast('Vuelve en 3 días'); ruta(); } }, 'En 3 días'),
         h('button', { class: 'sec', onclick: () => { resolver(x.key, 'hecho'); ruta(); } }, 'Saltear'))));
