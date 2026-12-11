@@ -59,6 +59,8 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
   return el;
 }
+// replaceChildren/append del navegador escriben "null" o "false" como texto (h() ya los saca): usar con sinVacios(...) (11/12)
+const sinVacios = (...xs) => xs.flat().filter(x => x != null && x !== false);
 const hoy = () => ahora().slice(0, 10);   // fecha local del dispositivo (no UTC: después de las 21 h en Uruguay UTC daría mañana)
 const sumar = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const ahora = () => { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -292,12 +294,21 @@ function moverEtapa(e, etapa) {
 /* ---------- vistas ---------- */
 const VISTAS = { hoy: vHoy, contactos: vContactos, pipeline: vPipeline, tareas: vTareas, mas: vMas, empresa: vEmpresa, cotizar: vCotizar, ventas: vVentas };
 let rutaPrevia = null;
+// volver a la lista donde estabas (11/12): si de una lista (Bandeja, Contactos, Ventas…) entrás a una ficha o conversación y volvés
+// a esa misma lista, queda en el mismo lugar (antes saltaba arriba y en el celular había que bajar de nuevo). Desde el menú, arranca arriba.
+const DETALLE = /^#\/(hilo|empresa|cotizar|rama)\//;
+let volverA = null;   // { hash, y }: la lista que dejaste para entrar al detalle
 function ruta() {
   const [, v = 'hoy', arg] = location.hash.split('/');
-  const misma = rutaPrevia === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
+  const previa = rutaPrevia, misma = previa === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
+  if (previa && !misma && !DETALLE.test(previa) && DETALLE.test(location.hash)) volverA = { hash: previa, y };
+  const volviendo = !misma && !!volverA && !!previa && DETALLE.test(previa) && volverA.hash === location.hash;
   if (window.marcarMenu) marcarMenu(v);
   const app = $('#app'); app.replaceChildren();
-  (VISTAS[v] || vHoy)(app, arg); window.scrollTo(0, misma ? y : 0);
+  (VISTAS[v] || vHoy)(app, arg);
+  const destino = misma ? y : volviendo ? volverA.y : 0;
+  window.scrollTo(0, destino);
+  if (volviendo) requestAnimationFrame(() => window.scrollTo(0, destino));   // por si la lista terminó de armarse un instante después
   if (window.actualizarTitulo) actualizarTitulo();
 }
 const chips = e => [
@@ -498,7 +509,8 @@ function vEmpresa(app, id) {
   // tareas
   const mias = S.tareas.filter(t => t.empresa_id === e.id && !t.hecha);
   const tt = h('input', { placeholder: 'Nueva tarea (ej: llamar)', onkeydown: ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); ev.target.closest('.card').querySelector('button:last-of-type').click(); } } }), tf = h('input', { type: 'date', value: sumar(hoy(), 1), 'aria-label': 'Fecha' }), th = h('input', { type: 'time', 'aria-label': 'Hora (opcional)', title: 'Hora (opcional)' }), ty = h('select', { 'aria-label': 'Tipo' }, TIPOS.map(x => h('option', { value: x }, TIPO_NOM[x])));
-  app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row' }, tf, th, ty),
+  app.append(h('h3', {}, 'Tareas y agenda'), ...mias.map(t => tareaFila(t, false)), h('div', { class: 'card' }, tt, h('div', { class: 'row fila-tarea' },   // con nombre arriba de cada campo: en el celular la hora mostraba solo "--:--"
+      h('label', {}, h('small', {}, 'Día'), tf), h('label', {}, h('small', {}, 'Hora (opcional)'), th), h('label', {}, h('small', {}, 'Tipo'), ty)),
     h('button', { onclick: () => { if (!tt.value.trim()) { toast('Escribí la tarea primero'); return tt.focus(); } if (bloqueada(e) && ['seguimiento', 'llamada'].includes(ty.value)) return toast('Está en No contactar: no se agendan contactos'); tareaNueva({ empresa_id: e.id, titulo: tt.value.trim(), vence: tf.value, tipo: ty.value, hora: th.value || null, detalle: ['visita', 'demo', 'entrega', 'instalacion'].includes(ty.value) && lugarVisita(e) ? lugarVisita(e) : null });
       const ahoraE = POR_ID.get(e.id);   // agendar una visita o demo la pasa a "Visita/Demo" (si venía antes en el embudo)
       if (['visita', 'demo'].includes(ty.value) && !ahoraE.cliente && ETAPAS.indexOf(ahoraE.etapa) < ETAPAS.indexOf('Visita/Demo')) moverEtapa(ahoraE, 'Visita/Demo');
@@ -622,7 +634,7 @@ function vCotizar(app, arg) {
   function pintar() {
     const r = calcular(C.items, C.desc, C.entrega), txt = textoCotizacion(e, C), wa = e.telefono && String(e.telefono).replace(/\D/g, '');
     descI.placeholder = 'auto: ' + r.auto + '%';
-    res.replaceChildren(
+    res.replaceChildren(...sinVacios(   // sin esto aparecía "null" (entrega sin envío) o "false" (contacto sin WhatsApp)
       typeof avisoStock === 'function' ? avisoStock(C.items) : null,
       h('div', { class: 'dato' }, h('span', {}, 'Unidades (piscinas + saunas)'), h('span', {}, r.unidades)),
       h('div', { class: 'dato' }, h('span', {}, 'Subtotal'), h('span', {}, pesos(r.bruto))),
@@ -643,7 +655,7 @@ function vCotizar(app, arg) {
           registrarCotizacion(e, C, r);
           toast('Cotización guardada'); location.hash = '#/empresa/' + e.id; } }, 'Guardar cotización'),
         h('button', { class: 'ok', onclick: () => registrarVenta(e, C, r) }, 'Registrar venta'),
-        db && typeof ventaConLink === 'function' && !e.no_contactar && h('button', { class: 'ok', onclick: ev => ventaConLink(e, C, r, ev.currentTarget) }, ico('link', 18), ' Venta + link de Mercado Pago')));
+        db && typeof ventaConLink === 'function' && !e.no_contactar && h('button', { class: 'ok', onclick: ev => ventaConLink(e, C, r, ev.currentTarget) }, ico('link', 18), ' Venta + link de Mercado Pago'))));
   }
   app.append(h('h3', {}, 'Productos'), h('div', { class: 'card' }, lineas, h('small', {}, 'Saunas Premium y XL sin stock: no aparecen.')),
     h('h3', {}, 'Condiciones'), h('div', { class: 'card' },

@@ -47,3 +47,13 @@
     clearTimeout(app._entra); app._entra = setTimeout(() => app.classList.remove('entra'), 700);
   });
 })();
+
+/* Celular (11/12): mientras escribís, la barra de abajo se esconde. Con el teclado abierto ocupaba 57 px del poco lugar que queda
+   y en el iPhone salta de lugar con el teclado. Vuelve sola al salir del campo. */
+(function () {
+  const esCampo = el => !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|file|range|color|hidden)$/i.test(el.type || '')));
+  const celular = () => window.matchMedia && matchMedia('(max-width: 899px)').matches;
+  let volver = null;
+  document.addEventListener('focusin', ev => { if (esCampo(ev.target) && celular()) { clearTimeout(volver); document.documentElement.classList.add('teclado'); } });
+  document.addEventListener('focusout', () => { clearTimeout(volver); volver = setTimeout(() => { if (!esCampo(document.activeElement)) document.documentElement.classList.remove('teclado'); }, 150); });
+})();

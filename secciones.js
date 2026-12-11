@@ -724,7 +724,8 @@ function vMails(app, arg) {
   const respondieron = new Set(recib.map(m => m.empresa_id)), empEnv = new Set(enviados.map(m => m.empresa_id));
   const sinResp = [...empEnv].filter(i => !respondieron.has(i) && atendible(POR_ID.get(i)));
   const rebotados = EMP.filter(e => e.mail_invalido).length;
-  app.append(h('h2', {}, 'Mails'), h('div', { class: 'kpis' }, kpi(enviados.length, 'mails enviados'), kpi(respondieron.size, 'empresas que respondieron'), kpi(ult24 + ' / ~95', 'enviados en 24 h (cupo Gmail)'), kpi(rebotados, 'mails que rebotaron')));
+  app.append(h('h2', {}, 'Mails'), h('div', { class: 'kpis' }, kpi(enviados.length, 'mails enviados'),   // el tope es el mismo de Prospección y del Apps Script (decía ~95)
+    kpi(respondieron.size, 'empresas que respondieron'), kpi(ult24 + ' / ' + TOPE_MAIL, 'enviados en 24 h (tope por día)'), kpi(rebotados, 'mails que rebotaron')));
   const hayBuzon = Array.isArray(S.sinAsignar), nSin = hayBuzon ? S.sinAsignar.length : 0;
   app.append(h('div', { class: 'row' }, [['enviados', 'Enviados'], ['respuestas', 'Respuestas'], ['sinrespuesta', 'Sin respuesta']].concat(hayBuzon ? [['sinasignar', 'Sin asignar' + (nSin ? ' (' + nSin + ')' : '')]] : []).map(([k, n]) => h('a', { class: 'btn ' + (tab === k ? '' : 'sec'), href: '#/mails/' + k }, n))));
   if (tab === 'sinasignar' && hayBuzon) return vSinAsignar(app);
@@ -1038,10 +1039,10 @@ async function vSombra(app) {
       h('small', {}, 'Cliente: «' + (r.texto_cliente || '').slice(0, 200) + '»'),
       r.decision === 'responderia' ? h('p', { class: 'cita' }, r.borrador) : null,
       h('small', {}, [r.tema && 'Tema: ' + r.tema, r.motivo].filter(Boolean).join(' · '))); };
-  zona.replaceChildren(
+  zona.replaceChildren(...sinVacios(   // sin esto se veía "null" cuando no había motivos de "no"
     h('div', { class: 'kpis' }, kpi(data.length, 'evaluados (últimos 100)'), kpi(si.length, 'habría respondido'), kpi(no.length, 'no habría respondido'), kpi(data.length ? Math.round(si.length / data.length * 100) + '%' : '–', 'automatizable')),
     top ? h('small', {}, 'Por qué no: ' + top) : null,
-    ...(data.length ? data.map(fila) : [vacio('Todavía no evaluó mensajes. Aparecen cuando entra un mensaje nuevo de WhatsApp, Instagram o Facebook.')]));
+    ...(data.length ? data.map(fila) : [vacio('Todavía no evaluó mensajes. Aparecen cuando entra un mensaje nuevo de WhatsApp, Instagram o Facebook.')])));
 }
 
 Object.assign(VISTAS, { sombra: vSombra, prospeccion: vProspeccion, claudio: vClaudio, rama: vRama, bandeja: vBandeja, hilo: vHilo, mails: vMails, instagram: vInstagram, meta: vMeta });
