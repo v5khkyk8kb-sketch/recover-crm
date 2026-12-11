@@ -139,3 +139,21 @@ button,.btn,.chip,summary,.kpi,#tabs a,#menu-items a{-webkit-user-select:none;us
 .filtros label.row input[type=checkbox]{flex:0 0 auto;margin-top:2px}
 /* nombre del cliente arriba de cada aviso: más fácil de tocar con el dedo (40 px de alto) sin cambiar cómo se ve */
 .card.aviso>a.item{padding:8px 0;margin:-8px 0 -4px}
+/* v74 · Cotizar: en el celular un botón por fila, a lo ancho (antes "Descargar PDF", "Guardar cotización" y "Registrar venta" se partían en dos renglones y los botones de una fila tenían alturas distintas) */
+.acciones-cot{align-items:stretch}
+@media(max-width:420px){.acciones-cot{grid-template-columns:1fr}}
+/* v74 · Ventas en el celular: "Cobrar con Mercado Pago" y "Subir comprobante" a lo ancho (antes de anchos distintos y uno en dos renglones) */
+@media(max-width:600px){.cobro>button,label.subir-comp{width:100%;justify-content:center}.cobro .row>button{flex:1 1 auto;justify-content:center}}
+@media(max-width:420px){.solo-ancho{display:none}}
+/* v74 · Stock en el celular: casilleros de números más angostos para que el nombre del producto no quede en 3 renglones */
+@media(max-width:420px){table.stock input{width:62px;padding-left:10px;padding-right:6px}table.stock td,table.stock th{padding-left:4px;padding-right:4px}}
+/* v74 · datos de la ficha: el nombre del dato no se parte ("Dire/cció/n", "M/ail") y un valor largo sin espacios (@usuario, mail) baja de renglón en vez de apretarlo */
+.dato span:first-child{flex:0 0 auto;white-space:nowrap}
+.dato span:last-child{min-width:0;overflow-wrap:anywhere}
+/* v74 · palabras partidas en el celular ("Gimnasi/o", "Fisiotera/pia"): en una fila "nombre + datos", el nombre no se aprieta por debajo de ~8 letras; los datos bajan de renglón */
+.row>.sp{min-width:min(8em,40%)}
+/* "✓ Comprobante cargado" y las tablas chicas (Stock, Rendimiento): cortar renglón solo entre palabras, nunca a mitad de una */
+.row>small.pagado,table.stock th,table.stock td{overflow-wrap:normal}
+/* v74 · listas "nombre + datos" (Respuesta por rubro): una línea entre fila y fila, así se ve qué datos son de qué nombre cuando bajan de renglón */
+.lista-filas>.row+.row{border-top:1px solid var(--border);margin-top:6px;padding-top:6px}
+.lista-filas>.row>small{color:var(--text-2)}

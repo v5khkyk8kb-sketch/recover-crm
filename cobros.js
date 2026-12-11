@@ -76,17 +76,20 @@ function bloqueComprobante(v) {
     const f = inp.files[0]; if (!f) return;
     if (f.size > 5 * 1024 * 1024) return toast('El archivo pesa más de 5 MB');
     if (!confirm('¿Marcar la venta de ' + v.cliente + ' (' + pesos(v.total) + ') como pagada con este comprobante?')) { inp.value = ''; return; }
-    lbl.classList.add('ocupado'); lbl.lastChild.textContent = ' Subiendo…';
+    lbl.classList.add('ocupado'); txt.textContent = ' Subiendo…';
     const ext = (f.name.match(/\.(jpe?g|png|webp|heic|pdf)$/i) || ['', f.type === 'application/pdf' ? 'pdf' : 'jpg'])[1].toLowerCase();
     const camino = 'ventas/' + v.id + '/' + Date.now() + '.' + ext;
     const { error } = await db.storage.from('comprobantes').upload(camino, f, { contentType: f.type || undefined, upsert: false });
-    if (error) { lbl.classList.remove('ocupado'); lbl.lastChild.textContent = ' Subir comprobante de transferencia'; inp.value = '';
+    if (error) { lbl.classList.remove('ocupado'); txt.replaceChildren(...textoSubir()); inp.value = '';
       return alert('No se subió: ' + (/bucket|not found/i.test(error.message) ? 'falta correr db/conexiones/29-gastos.sql' : error.message)); }
     v.comprobante = 'archivo:' + camino; v.estado = 'Para enviar'; guardar();
     if (v.empresa_id != null) nota(v.empresa_id, 'nota', 'interno', 'Pago por transferencia: comprobante cargado (' + pesos(v.total) + ')');
     toast('Venta pagada: pasó a "Para enviar"'); ruta();
   } });
-  const lbl = h('label', { class: 'btn sec subir-comp' }, inp, ico('receipt', 18), ' Subir comprobante de transferencia');
+  // en el celular dice "Subir comprobante" (la tarjeta ya dice Transferencia); en pantallas anchas, completo
+  const textoSubir = () => [' Subir comprobante', h('span', { class: 'solo-ancho' }, ' de transferencia')];
+  const txt = h('span', {}, ...textoSubir());
+  const lbl = h('label', { class: 'btn sec subir-comp' }, inp, ico('receipt', 18), txt);
   caja.append(lbl);
   return caja;
 }

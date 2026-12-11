@@ -1018,7 +1018,7 @@ function vProspeccion(app) {
   const por = {};
   cont.forEach(e => { const r = e.rubro || '(sin rubro)'; const o = por[r] || (por[r] = { c: 0, r: 0, g: 0 }); o.c++; if (respondio(e)) o.r++; if (e.etapa === 'Ganado') o.g++; });
   const filas = Object.entries(por).filter(([, o]) => o.c >= 10).sort((a, b) => b[1].r / b[1].c - a[1].r / a[1].c);
-  if (filas.length) app.append(h('h3', {}, 'Respuesta por rubro (10 o más contactados)'), h('div', { class: 'card' }, filas.map(([r, o]) => h('div', { class: 'row' }, h('b', { class: 'sp' }, r), h('small', {}, o.c + ' contactados · ' + o.r + ' respondieron (' + Math.round(o.r / o.c * 100) + '%)' + (o.g ? ' · ' + o.g + ' ganados' : ''))))));
+  if (filas.length) app.append(h('h3', {}, 'Respuesta por rubro (10 o más contactados)'), h('div', { class: 'card lista-filas' }, filas.map(([r, o]) => h('div', { class: 'row' }, h('b', { class: 'sp' }, r), h('small', {}, o.c + ' contactados · ' + o.r + ' respondieron (' + Math.round(o.r / o.c * 100) + '%)' + (o.g ? ' · ' + o.g + ' ganados' : ''))))));
 }
 
 /* ---------- "Responder solo" en modo sombra: lo que el sistema HARÍA, sin mandar nada (tabla respuestas_sombra) ---------- */

@@ -472,7 +472,7 @@ function vEmpresa(app, id) {
 
   const dato = (k, v) => v ? h('div', { class: 'dato' }, h('span', {}, k), h('span', {}, v)) : null;
   app.append(h('div', { class: 'card' }, dato('Rubro', e.rubro), dato('Lugar', lugar(e)), dato('Dirección', e.direccion), dato('Teléfono', [e.telefono, ...(e.telefonos_extra || [])].filter(Boolean).join(' · ')),
-    dato('Instagram', e.instagram && '@' + e.instagram), dato('Mail', [e.email, ...(e.emails_extra || [])].filter(Boolean).join(' · ')), dato('Web', e.web),
+    dato('Instagram', e.instagram && '@' + String(e.instagram).replace(/^@+/, '')), dato('Mail', [e.email, ...(e.emails_extra || [])].filter(Boolean).join(' · ')), dato('Web', e.web),
     dato('Primer contacto', fmtF(e.primer_contacto)), dato('Último contacto', fmtF(e.ultimo_contacto)), dato('Canales usados', (e.canales_usados || []).join(', ')),
     dato('Origen', (e.origen || []).join(', ')), (e.direccion || e.localidad || /^https?:\/\//i.test(e.google_maps || '')) && h('div', { class: 'dato' }, h('span', {}, 'Mapa'), h('button', { class: 'sec', type: 'button', onclick: ev => verMapa(e, ev.currentTarget) }, 'Ver mapa acá')),
     dato('Otras sedes / nombres', (e.nombres_fusionados || []).slice(0, 8).join(' · '))));

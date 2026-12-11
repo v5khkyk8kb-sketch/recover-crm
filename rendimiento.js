@@ -102,13 +102,14 @@ function seccionTiempos(app, desde) {
     if (!primera.has(m.empresa_id)) primera.set(m.empresa_id, min);
   }
   const med = l => { const x = l.slice().sort((a, b) => a - b), k = x.length >> 1; return x.length % 2 ? x[k] : (x[k - 1] + x[k]) / 2; };
-  const fmtMin = n => n < 60 ? Math.round(n) + ' min' : n < 1440 ? (n / 60).toFixed(1).replace('.0', '') + ' h' : (n / 1440).toFixed(1).replace('.0', '') + ' días';
+  const decimal = x => x.toFixed(1).replace('.0', '').replace('.', ',');   // 1,5 (coma, como se escribe acá)
+  const fmtMin = n => n < 60 ? Math.round(n) + '\u00a0min' : n < 1440 ? decimal(n / 60) + '\u00a0h' : decimal(n / 1440) + (decimal(n / 1440) === '1' ? '\u00a0día' : '\u00a0días');   // "1 día", no "1 días"; número y unidad no se separan
   const canales = Object.entries(porCanal).filter(([, l]) => l.length >= 3).sort((a, b) => b[1].length - a[1].length);
   app.append(h('h3', {}, 'Tiempo de respuesta'));
   if (!canales.length) return app.append(vacio('Todavía no hay suficientes conversaciones con hora para medirlo.', 'clock'));
   const rap = [...primera].filter(([, m]) => m <= 60).map(([id]) => POR_ID.get(id)).filter(Boolean), len = [...primera].filter(([, m]) => m > 60).map(([id]) => POR_ID.get(id)).filter(Boolean);
   const conv = l => l.length ? Math.round(l.filter(e => AVANZO.includes(e.etapa)).length / l.length * 100) + '%' : '–';
-  app.append(h('div', { class: 'card' }, h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Canal', 'Respuestas', 'Mediana', 'En menos de 1 h'].map(t => h('th', {}, t)))),
+  app.append(h('div', { class: 'card' }, h('table', { class: 'stock' }, h('thead', {}, h('tr', {}, ['Canal', 'Respuestas', 'Mediana', 'En menos de 1\u00a0h'].map(t => h('th', {}, t)))),
     h('tbody', {}, canales.map(([c, l]) => h('tr', {}, h('td', {}, (CANALES[c] || [c])[0]), h('td', {}, l.length), h('td', {}, fmtMin(med(l))), h('td', {}, Math.round(l.filter(x => x <= 60).length / l.length * 100) + '%'))))),
     rap.length + len.length >= 6 ? h('small', {}, 'Avanzaron (catálogo, oferta o venta): ', h('b', {}, conv(rap)), ' cuando contestaste en menos de 1 h (' + rap.length + ') contra ', h('b', {}, conv(len)), ' cuando tardaste más (' + len.length + ').') : null));
 }
