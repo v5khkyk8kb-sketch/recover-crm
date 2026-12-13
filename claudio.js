@@ -24,10 +24,16 @@ function asuntoRe(e) {   // "Re:" del último mail con ese contacto (así va en 
   const a = m && /^Asunto: (.+?) · /.exec(m.resumen || '');
   return a ? (/^re:/i.test(a[1]) ? a[1] : 'Re: ' + a[1]) : 'Recover';
 }
-async function plantillaPara(nombre, e) {   // plantilla aprobada con su {{1}} = nombre (como el selector de plantillas)
+// lo que mandó la API de WhatsApp (número de Recover) tiene el id de Meta "wamid."; lo cargado de planillas o mandado desde el WhatsApp personal, no
+const charlaConRecover = e => { const u = todosMsgs().filter(m => m.empresa_id === e.id && m.canal === 'whatsapp' && dirEf(m) === 'out').sort((x, y) => String(y.fecha).localeCompare(String(x.fecha)))[0]; return !!(u && /^wamid\./.test(String(u.externo_id || ''))); };
+// qué consultó, para seguimiento_consulta ("Vi que consultaste por {{2}}"): según lo que escribió el cliente
+const interesCliente = e => { const t = todosMsgs().filter(m => m.empresa_id === e.id && dirEf(m) === 'in').map(m => m.resumen || '').join(' ').toLowerCase();
+  const sauna = /sauna/.test(t), frio = /piscin|pileta|ice ?bath|hielo|agua fr[ií]a|ba[ñn]era|inmersi/.test(t);
+  return sauna && !frio ? 'el sauna' : frio && !sauna ? 'las piscinas de agua fría' : 'las piscinas de agua fría y los saunas'; };
+async function plantillaPara(nombre, e) {   // plantilla aprobada con {{1}} = nombre (como el selector de plantillas) y, en seguimiento_consulta, {{2}} = qué consultó
   let l; try { l = await plantillasWA(); } catch (_) { return null; }
-  const p = l.find(x => x.nombre === nombre); if (!p || p.variables > 1) return null;
-  const n1 = (e.nombre || '').replace(/^[A-Z]{2,3}\s·\s/, '').split(/\s+/)[0] || 'equipo', vars = p.variables ? [n1] : [];
+  const p = l.find(x => x.nombre === nombre); if (!p || p.variables > (nombre === 'seguimiento_consulta' ? 2 : 1)) return null;
+  const n1 = (e.nombre || '').replace(/^[A-Z]{2,3}\s·\s/, '').split(/\s+/)[0] || 'equipo', vars = [n1, interesCliente(e)].slice(0, p.variables);
   return { nombre: p.nombre, idioma: p.idioma, variables: vars, texto: p.texto.replace(/\{\{(\d+)\}\}/g, (_, k) => vars[k - 1] || '') };
 }
 
@@ -48,7 +54,10 @@ async function planResolver(a) {
     const conectado = canal === 'whatsapp' ? !!db && !!CFG.waUrl && hayWA(e) : !!db && !!CFG.metaUrl && hayMeta(e, canal);
     if (!conectado) { if (!escribio && hayMail(e)) canal = 'mail'; else return { no: 'no se le puede escribir por ' + CANALES[canal][0] + ' desde acá' }; }
     else if (!enVentana(e, canal)) {
-      if (canal === 'whatsapp' && (a.tipo === 'Seguimiento' || a.tipo === 'Pago')) plantilla = await plantillaPara(a.tipo === 'Pago' ? 'recordatorio_pago' : 'seguimiento_consulta', e);
+      if (canal === 'whatsapp' && (a.tipo === 'Seguimiento' || a.tipo === 'Pago')) {
+        if (!charlaConRecover(e)) return { no: 'le escribiste desde otro número de WhatsApp (no el de Recover): seguilo desde ese número' };   // una plantilla del 099 668 318 le llegaría de un número desconocido
+        if (a.tipo === 'Pago' || (a.toque || 1) === 1) plantilla = await plantillaPara(a.tipo === 'Pago' ? 'recordatorio_pago' : 'seguimiento_consulta', e);   // "Vi que consultaste por…" sirve para el primer toque
+      }
       if (!plantilla) {
         if (!escribio && hayMail(e)) canal = 'mail';
         else return { no: CANALES[canal][0] + ' solo deja escribir libre hasta 24\u00a0h después de su último mensaje' + (canal === 'whatsapp' ? '; fuera de eso va una plantilla (elegila vos)' : '') };
