@@ -68,6 +68,20 @@ function pintarPie() {
     h('button', { class: 'sec', onclick: alternarTema, 'aria-label': oscuro ? 'Pasar a tema claro' : 'Pasar a tema oscuro' }, ico(oscuro ? 'sun' : 'moon', 18), oscuro ? ' Tema claro' : ' Tema oscuro'));
 }
 
+/* ---------- botón "atrás" del celular (13/12) ----------
+   Si hay un menú, buscador o ventana abierta, "atrás" la cierra y te deja en la misma pantalla (antes cambiaba de pantalla y el
+   buscador quedaba abierto encima). Al abrir se suma un paso al historial; al elegir un destino desde ahí, ese paso se reemplaza
+   por el destino ("atrás" vuelve a donde estabas, sin un toque de más). Cada capa tiene dueño: cerrar una no toca la de otra. */
+let capa = null;   // { dueño, cerrar }
+function capaAbrir(dueño, cerrar) { if (capa) return; capa = { dueño, cerrar }; try { history.pushState({ capa: 1 }, '', location.href); } catch (_) {} }
+function capaSoltar(dueño) { if (!capa || capa.dueño !== dueño) return; capa = null; if (history.state && history.state.capa) history.back(); }   // se cerró tocando afuera, la X o Escape
+function capaIr(destino) {   // se eligió un destino desde la capa
+  const habia = !!capa; capa = null;
+  if (habia && history.state && history.state.capa) { history.replaceState(null, '', destino); window.dispatchEvent(new HashChangeEvent('hashchange')); }
+  else location.hash = destino;
+}
+window.addEventListener('popstate', () => { if (!capa) return; const c = capa; capa = null; c.cerrar(); });
+
 /* ---------- buscador rápido: Cmd/Ctrl+K o "/" ---------- */
 let paletaAbierta = false;
 function abrirPaleta() {
@@ -78,8 +92,8 @@ function abrirPaleta() {
   const velo = h('div', { class: 'pal-velo' }), caja = h('div', { class: 'pal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Buscador' }, entrada, lista);
   const cont = h('div', { class: 'pal-cont' }, velo, caja); document.body.append(cont);
   let items = [], sel = 0;
-  const cerrar = () => { cont.remove(); paletaAbierta = false; previo && previo.focus && previo.focus(); document.removeEventListener('keydown', teclas, true); };
-  const ir = it => { cerrar(); location.hash = it.href; };
+  const cerrar = porAtras => { cont.remove(); paletaAbierta = false; previo && previo.focus && previo.focus(); document.removeEventListener('keydown', teclas, true); if (!porAtras) capaSoltar('buscador'); };
+  const ir = it => { cont.remove(); paletaAbierta = false; document.removeEventListener('keydown', teclas, true); capaIr(it.href); };
   function pintar() {
     const q = entrada.value.trim().toLowerCase().replace(/^@/, ''), qd = q.replace(/\D/g, '');
     const secs = (typeof MENU !== 'undefined' ? MENU : []).flatMap(([, l]) => l).map(([k, i, n]) => ({ t: n, s: 'Sección', i, href: '#/' + k })).filter(x => !q || x.t.toLowerCase().includes(q));
@@ -93,7 +107,8 @@ function abrirPaleta() {
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); sel = Math.max(0, sel - 1); pintar(); }
     else if (ev.key === 'Enter' && items[sel]) { ev.preventDefault(); ir(items[sel]); }
   }
-  document.addEventListener('keydown', teclas, true); velo.addEventListener('click', cerrar); entrada.addEventListener('input', () => { sel = 0; pintar(); });
+  document.addEventListener('keydown', teclas, true); velo.addEventListener('click', () => cerrar()); entrada.addEventListener('input', () => { sel = 0; pintar(); });
+  capaAbrir('buscador', () => cerrar(true));
   pintar(); entrada.focus();
 }
 /* Atajos de teclado (compu). Fuera de un campo de texto: ? muestra la lista. */
@@ -109,9 +124,9 @@ function ayudaAtajos() {
     ATAJOS.map(([t, l]) => h('div', {}, h('small', {}, t), h('dl', {}, l.flatMap(([k, d]) => [h('dt', {}, h('kbd', {}, k)), h('dd', {}, d)])))),
     h('button', { class: 'sec', onclick: () => cerrar() }, 'Cerrar'));
   const cont = h('div', { class: 'pal-cont' }, velo, caja); document.body.append(cont);
-  const cerrar = () => { cont.remove(); ayudaAbierta = false; document.removeEventListener('keydown', esc, true); previo && previo.focus && previo.focus(); };
+  const cerrar = porAtras => { cont.remove(); ayudaAbierta = false; document.removeEventListener('keydown', esc, true); previo && previo.focus && previo.focus(); if (!porAtras) capaSoltar('atajos'); };
   const esc = ev => { if (ev.key === 'Escape' || ev.key === '?') { ev.preventDefault(); ev.stopPropagation(); cerrar(); } };
-  document.addEventListener('keydown', esc, true); velo.addEventListener('click', cerrar); caja.focus();
+  document.addEventListener('keydown', esc, true); velo.addEventListener('click', () => cerrar()); capaAbrir('atajos', () => cerrar(true)); caja.focus();
 }
 function moverHilo(paso) {
   const [, v, arg] = location.hash.split('/'); if (v !== 'bandeja' && v !== 'hilo') return false;

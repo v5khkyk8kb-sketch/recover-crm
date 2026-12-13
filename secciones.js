@@ -442,9 +442,9 @@ function dialogoPlantillaWA(e) {
     const fondo = h('div', { class: 'modal-wa', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Elegir plantilla de WhatsApp' });
     const previo = document.activeElement;
     const teclaEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrar(null); } };
-    const cerrar = v => { document.removeEventListener('keydown', teclaEsc, true); fondo.remove(); previo && previo.focus && previo.focus(); resolver(v); };
+    const cerrar = (v, porAtras) => { document.removeEventListener('keydown', teclaEsc, true); fondo.remove(); previo && previo.focus && previo.focus(); if (!porAtras) capaSoltar('plantilla'); resolver(v); };
     const caja = h('div', { class: 'modal-wa-caja', tabindex: '-1' }, esqueleto(3));
-    fondo.append(caja); document.body.append(fondo); document.addEventListener('keydown', teclaEsc, true); caja.focus();
+    fondo.append(caja); document.body.append(fondo); document.addEventListener('keydown', teclaEsc, true); capaAbrir('plantilla', () => cerrar(null, true)); caja.focus();
     let lista;
     try { lista = await plantillasWA(); } catch (err) { caja.replaceChildren(h('div', { class: 'banner bad' }, err.message), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
     if (!lista.length) { caja.replaceChildren(h('p', {}, 'No hay plantillas aprobadas todavía. Creá una en el Administrador de WhatsApp de Meta (Plantillas → Administrar plantillas); suele aprobarse en minutos u horas.'), h('button', { class: 'sec', type: 'button', onclick: () => cerrar(null) }, 'Cerrar')); return; }
@@ -659,6 +659,7 @@ function vHilo(app, id) {
   const wrap = h('div', { class: 'dos' }), der = h('div', { class: 'der' });
   wrap.append(listaHilos(e.id), der); app.append(wrap);
   const hl = hilos().find(x => x.e.id === e.id), msgs = hl ? [...hl.msgs].reverse() : [], blq = bloqueada(e);
+  const tit = document.getElementById('tit'); if (tit) tit.textContent = e.nombre;   // arriba se ve con quién hablás aunque bajes (antes decía "Conversación")
   der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), h('div', {}, chips(e)),
     h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/empresa/' + e.id }, 'Ficha'), h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama'), h('a', { class: 'btn sec', href: '#/cotizar/' + e.id }, 'Cotizar')));
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
@@ -859,9 +860,21 @@ function marcarMenu(v) {
 }
 const menuMovil = () => !matchMedia('(min-width:900px)').matches;
 function sincronizarMenu() { const l = $('#lateral'); if (l) l.inert = menuMovil() && !l.classList.contains('abierto'); }
-function cerrarMenu() { const l = $('#lateral'); if (!l) return; const estabaAbierto = l.classList.contains('abierto'); l.classList.remove('abierto'); $('#velo').classList.remove('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'false'); sincronizarMenu(); if (estabaAbierto && l.contains(document.activeElement) && b && b.offsetParent) b.focus(); }
+// celular: la conversación abre abajo, con lo último que se dijo y la caja para responder a la vista (como WhatsApp). Solo al entrar,
+// no cuando se actualiza sola mientras leés más arriba.
+function bajarAlaRespuesta() {
+  const ta = document.querySelector('#app .der textarea'); if (!ta) return;
+  const tabs = document.getElementById('tabs'), altoTabs = tabs && getComputedStyle(tabs).display !== 'none' ? tabs.getBoundingClientRect().height : 0;
+  const objetivo = ta.getBoundingClientRect().bottom + window.scrollY - (innerHeight - altoTabs - 12);
+  if (objetivo > 0) window.scrollTo(0, objetivo);
+}
+function cerrarMenu(porAtras) { const l = $('#lateral'); if (!l) return; const estabaAbierto = l.classList.contains('abierto'); if (estabaAbierto && !porAtras) capaSoltar('menu'); l.classList.remove('abierto'); $('#velo').classList.remove('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'false'); sincronizarMenu(); if (estabaAbierto && l.contains(document.activeElement) && b && b.offsetParent) b.focus(); }
 window.addEventListener('resize', sincronizarMenu);
-function abrirMenu() { $('#lateral').inert = false; $('#lateral').classList.add('abierto'); $('#velo').classList.add('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'true'); const p = $('#menu-items a.on') || $('#menu-items a'); p && p.focus(); }
+function abrirMenu() {
+  const lat = $('#lateral');   // elegir una sección del menú reemplaza el paso del menú en el historial (ver capaIr en ui.js)
+  if (lat && !lat._capa) { lat._capa = true; lat.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('a[href^="#/"]'); if (!a || !capa || capa.dueño !== 'menu') return; ev.preventDefault(); capaIr(a.getAttribute('href')); cerrarMenu(true); }); }
+  capaAbrir('menu', () => cerrarMenu(true));
+  $('#lateral').inert = false; $('#lateral').classList.add('abierto'); $('#velo').classList.add('on'); const b = $('#menubtn'); b && b.setAttribute('aria-expanded', 'true'); const p = $('#menu-items a.on') || $('#menu-items a'); p && p.focus(); }
 
 /* franja de Claudio en Hoy: los 3 avisos más urgentes */
 function franjaClaudio() {

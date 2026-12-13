@@ -197,3 +197,12 @@ button,.btn,.chip,summary,.kpi,#tabs a,#menu-items a{-webkit-user-select:none;us
 /* v77 · celular: las tarjetas que están fuera de la pantalla no se dibujan hasta que te acercás (Claudio 30→12 ms al abrir; Hoy y Tareas más rápido).
    Solo las tarjetas sueltas de cada pantalla. .sin-cv lo apaga (lo usa el detector de la copia de prueba para mirar todas). */
 @media(max-width:899px){#app:not(.sin-cv)>.card,#app:not(.sin-cv)>details.card{content-visibility:auto;contain-intrinsic-size:auto 220px}}
+/* v79 · celular: los mensajes de la conversación son parte de la página (antes una cajita con su propio scroll de media pantalla:
+   dos scrolls uno adentro del otro); al abrir baja sola a lo último y a la caja para responder */
+@media(max-width:899px){.der .chat{max-height:none;overflow:visible}}
+/* v79 · Contactos: filtros plegados detrás de "Filtros" (en el celular arrancan cerrados y la lista se ve de entrada) */
+.filtros-mas>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border:1px solid var(--border);border-radius:12px;margin:4px 0 8px;font-weight:600;-webkit-user-select:none;user-select:none}
+.filtros-mas>summary::-webkit-details-marker{display:none}
+.filtros-mas[open]>summary{border-color:var(--brand)}
+.filtros-mas .chip-num{background:var(--brand);color:#04121c;border-radius:99px;padding:0 7px;font-size:12px;line-height:18px;margin-left:2px}
+.row>p.vacio.cuenta{padding:4px 0;margin:0;display:block;text-align:left}   /* v79 · el contador de Contactos sin el aire de "lista vacía" */

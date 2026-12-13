@@ -397,6 +397,7 @@ function ruta() {
   const app = $('#app'); app.replaceChildren();
   (VISTAS[v] || vHoy)(app, arg);
   window.scrollTo(0, misma ? y : volviendo ? volverA.y : 0);
+  if (v === 'hilo' && !misma && typeof menuMovil === 'function' && menuMovil()) { bajarAlaRespuesta(); requestAnimationFrame(bajarAlaRespuesta); }   // celular: abre en lo último (secciones.js)
   if (volviendo && volverA.top != null) {
     const ubicar = () => { const a = enlacesA(volverA.href)[volverA.n]; if (!a) return; a.scrollIntoView({ block: 'nearest' }); window.scrollBy(0, a.getBoundingClientRect().top - volverA.top); };
     ubicar(); requestAnimationFrame(ubicar); setTimeout(ubicar, 160);   // otra vez cuando terminaron de dibujarse las tarjetas de alrededor
@@ -464,16 +465,22 @@ function vContactos(app) {
   const uniq = k => [...new Set(EMP.map(e => e[k]).filter(Boolean))].sort();
   const sel = (k, label, vals) => h('select', { onchange: ev => { F[k] = ev.target.value; pag = 1; lista(); } },
     h('option', { value: '' }, label), vals.map(v => h('option', { value: v, selected: F[k] === v }, v)));
-  const out = h('div'), cont = h('p', { class: 'vacio' });
+  const out = h('div'), cont = h('p', { class: 'vacio cuenta' });   // "140 contactos": con la clase de vacío tenía 32 px arriba y abajo
   const q = h('input', { type: 'search', placeholder: 'Buscar nombre, teléfono, @instagram o mail', value: F.q, oninput: ev => { F.q = ev.target.value; pag = 1; clearTimeout(lista.t); lista.t = setTimeout(lista, 180); } });   // espera a que pares de tipear
   const marcas = h('select', { onchange: ev => { F.marca = ev.target.value; pag = 1; lista(); } },
     [['', 'Todas las marcas'], ['no_contactar', 'No contactar'], ['cliente', 'Clientes'], ['sin_ig_mail', 'Solo con teléfono'], ['sin_canal', 'Sin ningún canal'], ['revisar', 'A revisar (migración)']]
       .map(([v, l]) => h('option', { value: v, selected: F.marca === v }, l)));
   const gab = h('input', { type: 'checkbox', checked: F.gabriel, onchange: ev => { F.gabriel = ev.target.checked; pag = 1; lista(); } });
-  app.append(h('div', { class: 'filtros' }, h('div', { class: 'full' }, q),
-    sel('etapa', 'Etapa', ETAPAS), sel('prio', 'Prioridad', ['A', 'B', 'C']), sel('rubro', 'Rubro', uniq('rubro')), sel('depto', 'Departamento', uniq('departamento')),
-    h('div', {}, marcas),
-    h('label', { class: 'row' }, gab, 'Ocultar segmento de Gabriel')),
+  // filtros plegados detrás de "Filtros" (13/12): en el celular ocupaban toda la primera pantalla y la lista no se veía. Muestra cuántos hay puestos.
+  const activosF = () => ['etapa', 'prio', 'rubro', 'depto', 'marca'].filter(k => F[k]).length + (F.gabriel ? 0 : 1);
+  const numF = h('span', { class: 'chip-num' }), resumenF = h('summary', {}, ico('sliders', 18), ' Filtros', numF);
+  const pintarNumF = () => { const n = activosF(); numF.textContent = n || ''; numF.hidden = !n; };
+  const masF = h('details', { class: 'filtros-mas', open: !(typeof menuMovil === 'function' && menuMovil()) }, resumenF,
+    h('div', { class: 'filtros' }, sel('etapa', 'Etapa', ETAPAS), sel('prio', 'Prioridad', ['A', 'B', 'C']), sel('rubro', 'Rubro', uniq('rubro')), sel('depto', 'Departamento', uniq('departamento')),
+      h('div', {}, marcas),
+      h('label', { class: 'row' }, gab, 'Ocultar segmento de Gabriel')));
+  masF.addEventListener('change', pintarNumF); pintarNumF();
+  app.append(h('div', { class: 'filtros' }, h('div', { class: 'full' }, q)), masF,
     h('div', { class: 'row' }, cont, h('span', { class: 'sp' }),
       h('button', { class: 'sec', onclick: guardarSegmento }, ico('star', 18), ' Guardar filtro'), h('button', { class: 'sec', onclick: exportarCSV }, 'Excel (CSV)')),
     segmentosUI(), out);
