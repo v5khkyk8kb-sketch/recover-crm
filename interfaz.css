@@ -206,3 +206,47 @@ button,.btn,.chip,summary,.kpi,#tabs a,#menu-items a{-webkit-user-select:none;us
 .filtros-mas[open]>summary{border-color:var(--brand)}
 .filtros-mas .chip-num{background:var(--brand);color:#04121c;border-radius:99px;padding:0 7px;font-size:12px;line-height:18px;margin-left:2px}
 .row>p.vacio.cuenta{padding:4px 0;margin:0;display:block;text-align:left}   /* v79 · el contador de Contactos sin el aire de "lista vacía" */
+/* v80 · la hora en los chats: separador por día (como WhatsApp) y la hora que no se corta ni empuja */
+.chat-dia{align-self:center;font-size:12px;font-weight:600;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:99px;padding:2px 12px;margin:6px 0 2px;text-transform:capitalize;white-space:nowrap}
+.row>small.cuando{white-space:nowrap;flex-shrink:0;font-variant-numeric:tabular-nums}
+.card.item>small.cuando{display:block;color:var(--text-2)}
+/* v80 · Claudio resuelve: "Resolver ahora" (uno por uno, con 5 s para frenar) */
+.card.piloto{border-color:var(--brand);display:flex;flex-direction:column;gap:10px}
+.card.piloto .row>.sp{display:flex;flex-direction:column;gap:2px;min-width:0}
+.card.piloto .row>.sp small{color:var(--text-2)}
+.piloto-barra{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.piloto-barra i{display:block;height:100%;background:var(--brand);border-radius:99px;transition:width .4s}
+.piloto-actual{display:flex;flex-direction:column;gap:6px;min-width:0}
+.piloto-actual .item{padding:0}
+.piloto-texto{white-space:pre-wrap;margin:0}
+.piloto-botones{flex-wrap:wrap}
+.piloto-botones>button{flex:1 1 auto}
+.piloto-lista>summary{cursor:pointer;font-weight:600;margin-bottom:4px}
+.piloto-lista>small{display:block;padding:3px 0;color:var(--text-2)}
+.piloto-lista>small.ok{color:var(--ok)}
+.card.piloto.fin{border-color:var(--ok)}
+/* lo que hace solo: interruptores y lo último que hizo */
+.card.solo{display:flex;flex-direction:column;gap:6px}
+.card.solo>.row h3{margin:0}
+.solo-fila{display:flex;gap:12px;align-items:flex-start;padding:10px 0 4px;border-top:1px solid var(--border);cursor:pointer}
+.solo-fila>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.solo-fila small{color:var(--text-2)}
+input[type=checkbox][role=switch]{-webkit-appearance:none;appearance:none;flex:0 0 auto;width:46px;height:26px;min-height:26px;padding:0;border:0;border-radius:99px;background:var(--border);position:relative;margin:2px 0 0;cursor:pointer;transition:background .2s}
+input[type=checkbox][role=switch]::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
+input[type=checkbox][role=switch]:checked{background:var(--ok)}
+input[type=checkbox][role=switch]:checked::after{transform:translateX(20px)}
+input[type=checkbox][role=switch]:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+input[type=checkbox][role=switch]:disabled{opacity:.6}
+.solo-lista>summary{cursor:pointer;font-weight:600;padding:8px 0}
+.solo-acc{display:block;padding:8px 0;border-top:1px solid var(--border);color:inherit;text-decoration:none}
+.solo-acc>small{display:block;color:var(--text-2)}
+.solo-acc.error>small{color:var(--bad)}
+/* campaña por mail en Prospección */
+.card.campana{display:flex;flex-direction:column;gap:8px}
+.card.campana>small{color:var(--text-2)}
+@media(prefers-reduced-motion:reduce){.piloto-barra i,input[type=checkbox][role=switch],input[type=checkbox][role=switch]::after{transition:none}}
+.card.piloto>.row{flex-wrap:wrap}
+.card.piloto>.row>.sp{flex:1 1 210px}
+.card.piloto>.row>button.enviar{flex:1 1 auto}
+.card.campana .kpis{margin-bottom:0}
+.card.campana .kpi{padding:10px 12px}

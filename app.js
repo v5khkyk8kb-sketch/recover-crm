@@ -81,6 +81,16 @@ function toastDeshacer(t, fn) {   // aviso con botón Deshacer (8 s) para lo que
 }
 const fmtF = f => { if (!f) return ''; const [a, m, d] = f.slice(0, 10).split('-'); return `${d}/${m}/${a}`; };
 const dias = f => Math.round((new Date(hoy() + 'T12:00:00') - new Date(f.slice(0, 10) + 'T12:00:00')) / 864e5);
+// hora de un mensaje: "2026-12-13 14:32" o "2026-12-13T14:32:05" → "14:32"; si el dato no trae hora → ''
+const horaDe = f => { const m = /[ T](\d{2}):(\d{2})/.exec(String(f || '')); return m ? m[1] + ':' + m[2] : ''; };
+// cuándo, corto y con hora (para chats y listas): hoy "14:32" · ayer "ayer 14:32" · esta semana "lun 14:32" · antes "12/12 14:32" (con año si no es este)
+const cuando = f => {
+  if (!f) return '';
+  const dia = String(f).slice(0, 10), hr = horaDe(f), d = dias(dia), [a, m, dd] = dia.split('-');
+  const fecha = d === 0 ? '' : d === 1 ? 'ayer' : d > 1 && d < 7 ? ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(dia + 'T12:00').getDay()] : dd + '/' + m + (a === hoy().slice(0, 4) ? '' : '/' + a.slice(2));
+  return [fecha, hr].filter(Boolean).join('\u00a0') || 'hoy';   // espacio que no corta: "ayer 14:32" nunca queda partido en dos renglones
+};
+const cuandoLargo = f => (f && dias(String(f).slice(0, 10)) === 0 && horaDe(f) ? 'hoy\u00a0' : '') + cuando(f);   // con "hoy" adelante, para frases ("Respondió · WhatsApp · hoy 14:32")
 
 /* ---------- datos ---------- */
 // Dos modos: local (seed.json + localStorage) o Supabase (config.js con url y key). En Supabase, localStorage guarda solo filtros.
@@ -179,7 +189,8 @@ async function cargarDesdeBase() {
   S = { patch: {}, nuevas: [], auditoria: [], filtros: loc.filtros || {}, segmentos: loc.segmentos || [], claudio: claudioDesdeBase(claudioFilas, config, loc.claudio), sinAsignar: sinAsignar,
     tareas: tareas.map(t => ({ ...t, hora: t.hora && t.hora.slice(0, 5), _sinFecha: !!t.hecha && !t.hecha_en })), mensajes: mensajes.map(m => ({ ...m, fecha: fecha(m.fecha) })),
     cotizaciones: cotizaciones.map(c => ({ ...c, desc: +c.descuento, total: +c.total })), ventas: ventas.map(v => ({ ...v, total: +v.total, costo: v.costo == null ? null : +v.costo, ganancia: v.ganancia == null ? null : +v.ganancia })),
-    config: { tc: (config.find(c => c.clave === 'tc') || {}).valor ?? null } };
+    config: { tc: (config.find(c => c.clave === 'tc') || {}).valor ?? null,
+      auto: Object.fromEntries(config.filter(c => /^auto_/.test(c.clave)).map(c => [c.clave, c.valor === true || c.valor === 'true'])) } };   // interruptores de lo que Claudio hace solo (conexión 32)
   for (const t of Object.keys(COLS)) S[t].forEach(o => VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o))));
   VISTO.tc = JSON.stringify(S.config.tc ?? null);
 }
@@ -452,7 +463,10 @@ function vHoy(app) {
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
   if (typeof bloqueEnvios === 'function') { const b = bloqueEnvios(); if (b) app.append(b); }
-  app.append(h('h2', {}, 'Respondieron — esperan respuesta'), ...resp.slice(0, 15).map(e => { const c = tarjeta(e); if (VISTAS.hilo) { c.href = '#/hilo/' + e.id; c.setAttribute('aria-label', 'Responder a ' + e.nombre); } return c; }));
+  const ultIn = id => { if (typeof hilos !== 'function') return null; const hl = hilos().find(x => x.e.id === id); return hl ? hl.msgs.find(m => dirEf(m) === 'in') : null; };   // msgs viene del más nuevo al más viejo
+  app.append(h('h2', {}, 'Respondieron — esperan respuesta'), ...resp.slice(0, 15).map(e => { const c = tarjeta(e); if (VISTAS.hilo) { c.href = '#/hilo/' + e.id; c.setAttribute('aria-label', 'Responder a ' + e.nombre); }
+    const u = ultIn(e.id); if (u && u.fecha) c.insertBefore(h('small', { class: 'cuando' }, 'Escribió ' + cuandoLargo(u.fecha) + (typeof CANALES === 'object' && CANALES[u.canal] ? ' por ' + CANALES[u.canal][0] : '')), c.children[1] || null);
+    return c; }));
   if (resp.length > 15) app.append(h('a', { href: '#/pipeline' }, `Ver las ${resp.length} en el pipeline`));
 }
 const kpi = (n, l, tono = '', href) => h(href ? 'a' : 'div', { class: 'kpi ' + tono, href }, h('b', {}, n), h('small', {}, l));

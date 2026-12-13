@@ -48,7 +48,7 @@ function resolverHilo(id, siguiente) {
   location.hash = prox ? '#/hilo/' + prox.e.id : '#/bandeja';
   if (!prox) ruta();
 }
-const atendible = e => e && !e.no_contactar && !(e.segmento_gabriel && !e.cliente);
+const atendible = e => e && !e.no_contactar && !(e.segmento_gabriel && !e.cliente && !(e.campos && e.campos.campana));   // los de Gabriel que entraron en la campaña de mail (13/12) los atendés vos
 
 /* ---------- Claudio: avisos con prioridad ---------- */
 const P0 = /(?<![a-záéíóúüñ])(reclam|rot[oa]s?(?![a-záéíóúüñ])|quemad|denunci|estaf|defectuos|peligro|enojad|devoluci|devolv|reembols|garant[ií]a|mal estado|lastim)/i;   // con límite de palabra: "rotación" o "derrota" no son reclamo
@@ -202,7 +202,7 @@ function motivoNoDirecto(e, canal) {
   if (canal === 'mail') return !e.email ? 'No tiene mail cargado: agregalo en la ficha y se manda directo desde acá.' : e.mail_invalido ? 'Su mail rebotó (marcado como inválido).' : 'El envío de mails no está disponible ahora (sin conexión a la base).';
   if (canal === 'mercadolibre') return 'Mercado Libre solo deja responder una pregunta o un mensaje de compra, y este cliente no tiene ninguno para responder.';
   const red = canal === 'instagram' ? 'Instagram' : 'Facebook';
-  return red + ' no deja que una empresa le escriba primero a alguien desde un sistema: solo se puede contestar a quien te escribió (hasta 24 h después). Cuando te escriba, se responde directo desde acá.';
+  return red + ' no deja que una empresa le escriba primero a alguien desde un sistema: solo se puede contestar a quien te escribió (hasta 24\u00a0h después). Cuando te escriba, se responde directo desde acá.';
 }
 function panelNoDirecto(e, canal, texto, alRegistrar) {
   const t = textoSinRaya(texto || '');
@@ -260,10 +260,10 @@ function esfera(lista, nombre) {
   const cv = h('canvas', { class: 'esfera' }), tip = h('div', { class: 'hero-tip' });
   const caja = h('div', { class: 'hero' }, cv, tip,
     h('div', { class: 'hero-leyenda' }, [0, 1, 2, 3].map(p => h('span', {}, h('i', { style: 'background:' + COLOR_HILO[p] }), NOM_P[p] + ' ' + lista.filter(a => a.p === p).length))),
-    h('div', { class: 'hero-ayuda' }, lista.length ? 'Tocá un hilo para ir a ese cliente · arrastrá para girar' : 'Sin clientes esperando'));
+    h('div', { class: 'hero-ayuda' }, lista.length ? 'Tocá el centro para que los resuelva · tocá un hilo para ir a ese cliente' : 'Sin clientes esperando'));
   const n = lista.length, nodos = lista.map((a, i) => { const y = n === 1 ? 0 : 1 - (i + .5) / n * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963; return { a, x: Math.cos(th) * r, y, z: Math.sin(th) * r, fase: i * 1.7 }; });
   const quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W = 0, H = 0, rotY = 0, rotX = .35, drag = null, mov = 0, hover = null, vis = [];
+  let W = 0, H = 0, rotY = 0, rotX = .35, drag = null, mov = 0, hover = null, vis = [], nucleo = null;
   const g = cv.getContext('2d');
   function medir() { const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth, hh = cv.clientHeight; if (w !== W || hh !== H) { W = w; H = hh; cv.width = w * dpr; cv.height = hh * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); } }
   function proy(x, y, z, R) {
@@ -278,7 +278,9 @@ function esfera(lista, nombre) {
     g.clearRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
     // estrellitas de fondo
     for (let i = 0; i < 40; i++) { const sx = (i * 97.3 % 1) * W, sy = ((i * 53.7) % 1) * H; g.fillStyle = 'rgba(160,200,255,' + (.12 + .1 * Math.sin(t * .002 + i)) + ')'; g.fillRect((Math.sin(i * 12.9898) * 43758.5453 % 1 + 1) % 1 * W, (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1 * H, 1.3, 1.3); }
-    vis = nodos.map(nd => ({ nd, ...proy(nd.x, nd.y, nd.z, R) })).sort((a, b) => a.z - b.z);
+    const est = typeof pilotoEstado === 'function' ? pilotoEstado() : null;   // "Resolver ahora" en marcha: los que ya resolvió se van y el actual late
+    nucleo = { x: cx0, y: cy0, r: rc };
+    vis = nodos.filter(nd => !(est && est.hechos.has(nd.a.key))).map(nd => ({ nd, ...proy(nd.x, nd.y, nd.z, R) })).sort((a, b) => a.z - b.z);
     const hilo = v => {
       const c = COLOR_HILO[v.nd.a.p], prof = (v.z + 1) / 2, alfa = .25 + .6 * prof, curva = Math.sin(t * .0014 + v.nd.fase) * 18;
       const mx = (cx0 + v.px) / 2 - (v.py - cy0) * .18 + curva, my = (cy0 + v.py) / 2 + (v.px - cx0) * .18;
@@ -296,6 +298,7 @@ function esfera(lista, nombre) {
       g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(v.px, v.py, 0, v.px, v.py, r * 3.2); gl.addColorStop(0, c); gl.addColorStop(1, 'rgba(0,0,0,0)');
       g.globalAlpha = .55 + .4 * (v.z + 1) / 2; g.fillStyle = gl; g.beginPath(); g.arc(v.px, v.py, r * 3.2, 0, 7); g.fill();
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#fff'; g.beginPath(); g.arc(v.px, v.py, r * .45, 0, 7); g.fill();
+      if (est && est.actual === v.nd.a.key) { const lat = .5 + .5 * Math.sin(t * .008); g.strokeStyle = 'rgba(255,255,255,' + (.45 + .5 * lat) + ')'; g.lineWidth = 2; g.beginPath(); g.arc(v.px, v.py, r * 2 + 4 * lat, 0, 7); g.stroke(); }
     };
     vis.filter(v => v.z < 0).forEach(v => { hilo(v); punto(v); });
     // núcleo: la esfera de Claudio
@@ -326,10 +329,15 @@ function esfera(lista, nombre) {
   cv.addEventListener('pointermove', ev => {
     if (drag) { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; mov += Math.abs(dx) + Math.abs(dy); rotY += dx * .006; rotX = Math.max(-1, Math.min(1, rotX + dy * .004)); drag = { x: ev.clientX, y: ev.clientY }; }
     if (ev.pointerType !== 'mouse') { hover = null; tip.classList.remove('on'); return; }   // con el dedo no hay "pasar por encima": el cartelito seguía al dedo y tapaba
-    const c = cerca(ev); hover = c ? c.v.nd : null; cv.style.cursor = c ? 'pointer' : 'grab';
-    if (c) { const e = POR_ID.get(c.v.nd.a.emp); tip.textContent = (e ? e.nombre : c.v.nd.a.texto) + ' · ' + NOM_P[c.v.nd.a.p]; tip.style.left = Math.max(8, Math.min(c.x + 12, W - 188)) + 'px'; tip.style.top = Math.min(c.y + 12, H - 40) + 'px'; tip.classList.add('on'); } else tip.classList.remove('on');
+    const nuc = enNucleo(ev) && lista.length, c = nuc ? null : cerca(ev); hover = c ? c.v.nd : null; cv.style.cursor = c || nuc ? 'pointer' : 'grab';
+    if (c) { const e = POR_ID.get(c.v.nd.a.emp); tip.textContent = (e ? e.nombre : c.v.nd.a.texto) + ' · ' + NOM_P[c.v.nd.a.p]; tip.style.left = Math.max(8, Math.min(c.x + 12, W - 188)) + 'px'; tip.style.top = Math.min(c.y + 12, H - 40) + 'px'; tip.classList.add('on'); }
+    else if (nuc) { const r = cv.getBoundingClientRect(); tip.textContent = 'Tocá para que ' + nombre + ' los resuelva'; tip.style.left = Math.max(8, Math.min(ev.clientX - r.left + 12, W - 188)) + 'px'; tip.style.top = Math.min(ev.clientY - r.top + 12, H - 40) + 'px'; tip.classList.add('on'); }
+    else tip.classList.remove('on');
   });
-  cv.addEventListener('pointerup', ev => { const fue = mov < 6; soltar(); if (!fue) return; const c = cerca(ev); if (!c) return;
+  const enNucleo = ev => { if (!nucleo) return false; const r = cv.getBoundingClientRect(); return Math.hypot(ev.clientX - r.left - nucleo.x, ev.clientY - r.top - nucleo.y) < nucleo.r * 1.3; };
+  cv.addEventListener('pointerup', ev => { const fue = mov < 6; soltar(); if (!fue) return;
+    if (enNucleo(ev) && lista.length && typeof pilotoArrancar === 'function') return pilotoArrancar();   // el centro manda sobre los puntos que pasan por delante
+    const c = cerca(ev); if (!c) return;
     const el = document.getElementById(idAviso(c.v.nd.a)); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('destacado'); setTimeout(() => el.classList.remove('destacado'), 1800); } });
   // el celular se queda con el gesto cuando el dedo va para arriba/abajo (para mover la página): sin esto la esfera quedaba "agarrada" y dejaba de girar sola
   cv.addEventListener('pointercancel', () => { soltar(); hover = null; tip.classList.remove('on'); });
@@ -341,12 +349,18 @@ function esfera(lista, nombre) {
 
 function vClaudio(app) {
   const c = CL(), av = avisos(), n = p => av.filter(a => a.p === p).length;
-  app.append(h('div', { class: 'card row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, h('b', { style: 'font-size:18px' }, c.nombre), h('small', {}, 'Mira todos tus canales, ordena lo urgente y te deja el borrador. Vos aprobás.'))));
+  app.append(h('div', { class: 'card row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, h('b', { style: 'font-size:18px' }, c.nombre), h('small', {}, 'Mira todos tus canales, ordena lo urgente y lo resuelve: lo simple solo, y lo demás con vos mirando.'))));
   const f0 = location.hash.split('/')[2], l0 = f0 != null && f0 !== '' ? av.filter(a => a.p === +f0) : av;
   app.append(esfera(l0.slice(0, 40), c.nombre));
-  app.append(h('div', { class: 'banner info' }, `${c.nombre} funciona hoy como asistente: arma avisos y borradores con lo que hay en el CRM. Todavía no recibe ni manda mensajes solo (eso es la Fase 3, con WhatsApp API). Nada sale sin que lo toques vos.`));
+  // "Resolver ahora": Claudio va aviso por aviso con vos mirando (claudio.js)
+  const zonaP = h('div', { id: 'piloto' });
+  if (typeof pilotoArrancar === 'function' && av.length) zonaP.append(h('div', { class: 'card piloto' }, h('div', { class: 'row' },
+    h('div', { class: 'sp' }, h('b', {}, 'Que ' + c.nombre + ' los resuelva'), h('small', {}, 'Va uno por uno: escribe la respuesta, la manda por el canal que se puede y pasa al siguiente. Cada envío espera 5\u00a0segundos para que lo frenes. Lo delicado te lo deja.')),
+    h('button', { class: 'enviar', type: 'button', onclick: pilotoArrancar }, ico('sparkles', 18), ' Resolver ahora'))));
+  app.append(zonaP);
   app.append(h('div', { class: 'kpis' }, [0, 1, 2, 3].map(p => h('a', { class: 'kpi', href: '#/claudio/' + p }, h('b', {}, n(p)), h('small', {}, NOM_P[p])))));
-  app.append(h('details', { class: 'card' }, h('summary', {}, 'Qué nunca resuelve solo'), h('small', {}, 'Reembolsos, garantías y cambios, temas médicos o contraindicaciones, temas legales y descuentos mayores al 20%: siempre te los deriva. Precios, stock y plazos solo los dice si están confirmados.')));
+  const zonaS = h('div'); app.append(zonaS); if (typeof tarjetaSolo === 'function') tarjetaSolo(zonaS);   // lo que hace solo desde el servidor, con sus interruptores
+  app.append(h('details', { class: 'card' }, h('summary', {}, 'Qué nunca resuelve solo'), h('small', {}, 'Reclamos, reembolsos, garantías y cambios, temas médicos o contraindicaciones, temas legales y descuentos: siempre te los deja a vos. Tampoco cumple promesas pendientes (PENDIENTE), hace tus tareas ni da por perdido a nadie. Precios, stock y plazos solo los dice si están confirmados.')));
   const filtro = location.hash.split('/')[2], lista = filtro != null && filtro !== '' ? av.filter(a => a.p === +filtro) : av;
   app.append(h('div', { class: 'row' }, h('h2', { class: 'sp' }, 'Para resolver' + (filtro ? ' · ' + NOM_P[+filtro] : '')), filtro ? h('a', { class: 'btn sec', href: '#/claudio' }, 'Ver todos') : null));
   if (!lista.length) app.append(vacio('Nada pendiente: todo al día.', 'check', irA('#/bandeja', 'Ir a la Bandeja')));
@@ -354,16 +368,21 @@ function vClaudio(app) {
   if (lista.length > 40) app.append(h('p', { class: 'vacio' }, `Mostrando 40 de ${lista.length}. Resolvé los de arriba y aparecen los siguientes.`));
 }
 /* Claudio con IA: pide un borrador a la función de Supabase (solo cuando apretás el botón; nada se manda solo) */
+async function pedirBorradorIA(e) {   // { borrador, razon, derivar, motivo, restantes } o tira error
+  const tokenSes = await tokenSesion();
+  const r = await fetch(CFG.url + '/functions/v1/claudio-borrador', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+  if (j.borrador) j.borrador = textoSinRaya(j.borrador);
+  return j;
+}
 function botonIA(e, ta) {
   if (!db || !CFG.url) return { boton: null, info: h('div') };
   const info = h('div', { 'aria-live': 'polite' });
   const boton = h('button', { class: 'sec', type: 'button', onclick: async () => {
     boton.disabled = true; boton.replaceChildren(ico('sparkles', 18), ' Redactando…'); info.replaceChildren();
     try {
-      const tokenSes = await tokenSesion();
-      const r = await fetch(CFG.url + '/functions/v1/claudio-borrador', { method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+      const j = await pedirBorradorIA(e);
       if (j.borrador) ta.value = j.borrador;
       info.replaceChildren(...[
         j.derivar ? h('div', { class: 'banner warn', role: 'alert' }, ico('bell', 18), h('div', {}, CL().nombre + ' sugiere que lo resuelvas vos: ' + (j.motivo || 'tema sensible') + '. El borrador es solo de contención.')) : null,
@@ -384,31 +403,37 @@ function mlObjetivo(e) {
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0] || null;
 }
 /* Manda la respuesta por Mercado Libre sin salir del CRM (vía el Apps Script, que exige tu sesión). Pide confirmación antes. */
+async function mandarML(e, texto) {   // manda y anota (sin tocar la pantalla); si Mercado Libre no acepta, tira el error
+  const obj = mlObjetivo(e);
+  if (!obj) throw new Error('No encuentro una pregunta o compra de Mercado Libre para responder');
+  const tokenSes = await tokenSesion();
+  const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: tokenSes, externo_id: obj.externo_id, texto }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Mercado Libre no aceptó el mensaje');
+  const fila = { empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: ahora(), resumen: ('Respuesta: ' + texto).slice(0, 300), cuerpo: texto, origen: 'crm', externo_id: j.respuesta_externo_id, historico: false };
+  if (obj.externo_id[0] === 'q') {   // pregunta: se guarda con el mismo id que usa la sincronización (a:ID), así no se duplica
+    const ins = await db.from('mensajes').insert(fila).select('id').single();
+    if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
+    if (!ins.data || !S.mensajes.some(m => String(m.id) === String(ins.data.id))) {
+      const loc = { id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id };
+      if (!ins.data) VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba en la base (o no se pudo anotar): no subir otra copia
+      S.mensajes.push(loc);
+    }
+  } else {   // chat de una compra: la sincronización (cada 30 min) trae el mensaje real con su id; acá solo se marca resuelto para no duplicarlo en la base
+    const loc = { id: 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: null };
+    VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
+    S.mensajes.push(loc);
+  }
+  cambiar(e.id, { ultimo_contacto: ahora() });
+}
 async function enviarML(e, ta, key, boton) {
-  const obj = mlObjetivo(e), texto = textoSinRaya(ta.value).trim();
-  if (!obj) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
+  const texto = textoSinRaya(ta.value).trim();
+  if (!mlObjetivo(e)) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
   if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   boton.disabled = true;
   try {
-    const tokenSes = await tokenSesion();
-    const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: tokenSes, externo_id: obj.externo_id, texto }) });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'Mercado Libre no aceptó el mensaje');
-    const fila = { empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: ahora(), resumen: ('Respuesta: ' + texto).slice(0, 300), cuerpo: texto, origen: 'crm', externo_id: j.respuesta_externo_id, historico: false };
-    if (obj.externo_id[0] === 'q') {   // pregunta: se guarda con el mismo id que usa la sincronización (a:ID), así no se duplica
-      const ins = await db.from('mensajes').insert(fila).select('id').single();
-      if (ins.error && ins.error.code !== '23505') toast('Se envió, pero no pude anotarlo: ' + ins.error.message);
-      if (!ins.data || !S.mensajes.some(m => String(m.id) === String(ins.data.id))) {
-        const loc = { id: ins.data ? ins.data.id : 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: fila.externo_id };
-        if (!ins.data) VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // ya estaba en la base (o no se pudo anotar): no subir otra copia
-        S.mensajes.push(loc);
-      }
-    } else {   // chat de una compra: la sincronización (cada 30 min) trae el mensaje real con su id; acá solo se marca resuelto para no duplicarlo en la base
-      const loc = { id: 'n' + Date.now(), empresa_id: e.id, canal: 'mercadolibre', direccion: 'out', fecha: fila.fecha, resumen: fila.resumen, externo_id: null };
-      VISTO.mensajes.set(String(loc.id), JSON.stringify(aFila('mensajes', loc)));   // se marca como ya visto: NO se sube a la base (lo trae la sincronización)
-      S.mensajes.push(loc);
-    }
-    cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
+    await mandarML(e, texto);
+    if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) {
@@ -584,7 +609,7 @@ function tarjetaAviso(a) {
   const ia = e ? botonIA(e, ta) : { boton: null, info: h('div') };
   const prio = h('select', { onchange: ev => { CL().prio[a.key] = +ev.target.value; claudioGuardar(a.key); toast('Prioridad corregida'); ruta(); } }, NOM_P.map((x, i) => h('option', { value: i, selected: i === a.p }, 'Prioridad: ' + x)));
   return h('div', { class: 'card aviso p' + a.p, id: idAviso(a) },
-    h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${hace(a.fecha)}`)),
+    h('div', { class: 'row' }, chipP(a.p), a.corregida && h('span', { class: 'chip' }, 'corregida'), h('small', { class: 'sp' }, `${a.tipo}${a.canal && CANALES[a.canal] ? ' · ' + CANALES[a.canal][0] : ''} · ${/^resp:/.test(a.key) && horaDe(a.fecha) ? cuandoLargo(a.fecha) : hace(a.fecha)}`)),
     e ? h('a', { class: 'item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre)) : h('b', {}, a.texto), e && h('small', {}, [e.etapa, e.rubro, lugar(e)].filter(Boolean).join(' · ')),
     h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && a.tipo !== 'Cerrar' && !(a.razon || '').includes(a.texto.slice(0, 60)) && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
     e && !blq && (ta._etiqueta = 'Borrador de ' + CL().nombre + ' (editalo):', bloqueEnvio(e, ta, a.canal, a.key, ia)),
@@ -638,7 +663,7 @@ function listaHilos(sel) {
     if (!l.length) lista.append(vacio(bandQ || bandSolo || bandCanal !== 'todos' ? 'Sin conversaciones con este filtro.' : 'Todavía no hay conversaciones.', 'inbox', (bandQ || bandSolo || bandCanal !== 'todos') && h('button', { class: 'sec', onclick: () => { bandCanal = 'todos'; bandQ = ''; bandSolo = false; bandPag = 1; ruta(); } }, 'Ver todas')));
     const iSel = l.findIndex(x => x.e.id === sel); if (iSel >= bandPag * POR_PAG) bandPag = Math.ceil((iSel + 1) / POR_PAG);   // la abierta siempre visible (j/k)
     l.slice(0, bandPag * POR_PAG).forEach(x => lista.append(h('a', { class: 'card item hilo' + (sel === x.e.id ? ' sel' : ''), href: '#/hilo/' + x.e.id },
-      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre, esMXC(x.e) && h('span', { class: 'chip mxc' }, 'MXC')), h('small', {}, hace(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, x.e.nombre, esMXC(x.e) && h('span', { class: 'chip mxc' }, 'MXC')), h('small', { class: 'cuando' }, cuando(x.ult.fecha)), x.ultDir === 'in' && atendible(x.e) && h('span', { class: 'punto', role: 'img', 'aria-label': 'Sin responder' })),
       h('small', {}, x.canales.map(icCanal), ' ' + (x.ult.resumen || '').slice(0, 70)))));
     if (l.length > bandPag * POR_PAG) lista.append(h('button', { class: 'sec', style: 'width:100%', onclick: () => { bandPag++; pintar(); } }, `Ver más (${l.length - bandPag * POR_PAG} restantes)`));
   }
@@ -651,7 +676,9 @@ function vBandeja(app) {
   app.append(h('small', { class: 'directo' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
-const burbuja = m => { const d = dirEf(m); return h('div', { class: 'burbuja ' + d }, h('small', {}, [fmtF(m.fecha), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
+const burbuja = (m, soloHora) => { const d = dirEf(m), hr = horaDe(m.fecha); return h('div', { class: 'burbuja ' + d }, h('small', {}, [soloHora ? hr || fmtF(m.fecha) : cuandoLargo(m.fecha), (CANALES[m.canal] || [m.canal])[0], infer(m) ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado'].filter(Boolean).join(' · ')), h('div', {}, m.resumen || '')); };
+// conversación como en WhatsApp: un separador por día ("Hoy", "Ayer", "lun 08/12/2026") y la hora en cada mensaje
+const burbujasConDias = l => { const out = []; let prev = null; for (const m of l) { const dia = String(m.fecha || '').slice(0, 10); if (dia !== prev) { out.push(h('div', { class: 'chat-dia', role: 'separator' }, diaLegible(dia))); prev = dia; } out.push(burbuja(m, true)); } return out; };
 const PLANTILLAS = { 'Catálogo': 'Te paso el catálogo con los precios 🙌', 'Seguimiento': 'Hola! ¿Pudieron ver el catálogo? Si quieren les armo un presupuesto sin compromiso',
   'Visita': 'Si querés podés ver los saunas en el Animal Club El Pinar (Av. Giannattasio 5288), de lunes a viernes de 8 a 15 h. ¿Te queda bien algún día?', 'Gracias': 'Gracias! Cualquier cosa me escribís 🙌' };
 function vHilo(app, id) {
@@ -668,14 +695,14 @@ function vHilo(app, id) {
   const avs = avisos().filter(a => a.emp === e.id && a.tipo !== 'Tarea vencida' && a.tipo !== 'Pago'), av = avs.find(a => a.key.startsWith('resp:')) || avs[0];   // el cobro se resuelve en Claudio/Ventas, no al contestar
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
     h('button', { class: 'sec', onclick: () => { ta.value = borrador(av); ta.focus(); } }, 'Usar borrador de ' + CL().nombre)));
-  const caja = h('div', { class: 'chat' }, msgs.length ? msgs.map(burbuja) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
+  const caja = h('div', { class: 'chat' }, msgs.length ? burbujasConDias(msgs) : vacio('Sin mensajes todavía. Escribí el primero abajo.', 'message'));
   der.append(caja); requestAnimationFrame(() => { caja.scrollTop = caja.scrollHeight; });   // lo último que dijo el cliente, a la vista
   const ta = h('textarea', { rows: 3, placeholder: blq ? 'Bloqueado' : 'Escribí la respuesta', disabled: blq });
   const plant = h('select', { disabled: blq, onchange: ev => { if (ev.target.value) ta.value = PLANTILLAS[ev.target.value]; ev.target.value = ''; } }, h('option', { value: '' }, 'Respuestas rápidas…'), Object.keys(PLANTILLAS).map(k => h('option', { value: k }, k)));
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card' }, ta));
   else der.append(h('div', { class: 'card' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant]),
-    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo. Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
+    h('small', {}, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5\u00a0segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo. Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
 }
 
 /* mails */
@@ -691,7 +718,7 @@ function vSinAsignar(app) {
       EMP.filter(e => (e.nombre + ' ' + (e.instagram || '') + ' ' + (e.email || '')).toLowerCase().includes(t)).slice(0, 5)
         .forEach(e => res.append(h('button', { class: 'sec', style: 'width:100%;justify-content:flex-start;margin-top:6px', onclick: async ev => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await asignarMail(f, e); } finally { b.disabled = false; } } }, e.nombre + ' · ' + e.etapa)));
     });
-    app.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, f.contraparte), h('small', {}, (f.direccion === 'in' ? 'recibido' : 'enviado') + ' · ' + fmtF(f.fecha))),
+    app.append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', { class: 'sp' }, f.contraparte), h('small', {}, (f.direccion === 'in' ? 'recibido' : 'enviado') + ' · ' + cuandoLargo(f.fecha))),
       h('small', {}, (f.asunto || '') + (f.resumen ? ' — ' + f.resumen.slice(0, 120) : '')), q, res,
       h('button', { class: 'bad', style: 'margin-top:8px', onclick: () => descartarMail(f) }, 'Descartar')));
   });
@@ -730,7 +757,7 @@ function vMails(app, arg) {
   const hayBuzon = Array.isArray(S.sinAsignar), nSin = hayBuzon ? S.sinAsignar.length : 0;
   app.append(h('div', { class: 'row' }, [['enviados', 'Enviados'], ['respuestas', 'Respuestas'], ['sinrespuesta', 'Sin respuesta']].concat(hayBuzon ? [['sinasignar', 'Sin asignar' + (nSin ? ' (' + nSin + ')' : '')]] : []).map(([k, n]) => h('a', { class: 'btn ' + (tab === k ? '' : 'sec'), href: '#/mails/' + k }, n))));
   if (tab === 'sinasignar' && hayBuzon) return vSinAsignar(app);
-  const fila = (m, nota) => { const e = POR_ID.get(m.empresa_id); return h('a', { class: 'card item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre), h('small', {}, [fmtF(m.fecha), e.email, nota || m.resumen].filter(Boolean).join(' · '))); };
+  const fila = (m, nota) => { const e = POR_ID.get(m.empresa_id); return h('a', { class: 'card item', href: '#/hilo/' + e.id }, h('b', {}, e.nombre), h('small', {}, [cuandoLargo(m.fecha), e.email, nota || m.resumen].filter(Boolean).join(' · '))); };
   const lista = tab === 'respuestas' ? recib.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(m => fila(m))
     : tab === 'sinrespuesta' ? sinResp.map(i => { const m = enviados.filter(x => x.empresa_id === i).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]; return fila(m, 'sin respuesta ' + hace(m.fecha)); })
     : enviados.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')).map(m => fila(m));
@@ -835,8 +862,8 @@ const MENU = [
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails']]],
   ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
-  ['Sistema', [['sombra', 'sparkles', 'Respuestas en sombra'], ['mas', 'sliders', 'Más y ajustes']]]];
-const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', duplicados: 'Duplicados', embajadores: 'Embajadores' };   // títulos cortos para la barra de arriba (el menú dice el nombre completo)
+  ['Sistema', [['sombra', 'sparkles', 'Respuestas automáticas'], ['mas', 'sliders', 'Más y ajustes']]]];
+const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', duplicados: 'Duplicados', embajadores: 'Embajadores', sombra: 'Respuestas' };   // títulos cortos para la barra de arriba (el menú dice el nombre completo)
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
 const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio', mercadolibre: 'ventas' };
 function menuTexto(n) {   // "Claudio · para resolver" → Claudio + "para resolver" chiquito; "Bandeja (WA · IG…)" → Bandeja + "WA · IG…"
@@ -880,7 +907,7 @@ function abrirMenu() {
 function franjaClaudio() {
   const av = avisos().slice(0, 3), c = CL();
   return h('div', { class: 'card' }, h('div', { class: 'row' }, h('div', { class: 'avatar' }, c.nombre[0]), h('div', { class: 'sp' }, h('b', {}, c.nombre + ' te marca'), h('small', {}, av.length ? 'Lo más urgente ahora' : 'Nada urgente por ahora')), h('a', { class: 'btn sec', href: '#/claudio' }, 'Ver todo')),
-    ...av.map(a => { const e = POR_ID.get(a.emp); return h('a', { class: 'item', href: e ? '#/hilo/' + e.id : '#/tareas', style: 'padding:8px 0;border-top:1px solid var(--border);margin-top:8px' }, h('div', { class: 'row' }, chipP(a.p), h('b', { class: 'sp' }, e ? e.nombre : a.texto)), h('small', {}, a.razon)); }));
+    ...av.map(a => { const e = POR_ID.get(a.emp); return h('a', { class: 'item', href: e ? '#/hilo/' + e.id : '#/tareas', style: 'padding:8px 0;border-top:1px solid var(--border);margin-top:8px' }, h('div', { class: 'row' }, chipP(a.p), h('b', { class: 'sp' }, e ? e.nombre : a.texto), /^resp:/.test(a.key) && horaDe(a.fecha) ? h('small', { class: 'cuando' }, cuandoLargo(a.fecha)) : null), h('small', {}, a.razon)); }));
 }
 
 /* ---------- Fase 6: prospección (cola del día, embudo, respuesta por rubro). No envía nada solo: cada contacto lo mandás vos. ---------- */
@@ -975,7 +1002,26 @@ async function mailsEnTanda(lista, boton) {
   else toast('Salieron ' + enviados + (enviados === 1 ? ' mail' : ' mails'));
   if (location.hash.startsWith('#/prospeccion')) ruta();
 }
+/* campaña automática por mail a gimnasios y kinesiología (Edge Function claudio-auto, conexión 32) */
+const RUBROS_CAMPANA = ['Gimnasio', 'Kinesiología'];
+function tarjetaCampana(base, esSombra) {
+  const enC = EMP.filter(e => e.campos && e.campos.campana), conRec = enC.filter(e => e.campos.campana.recordatorio || e.campos.campana.paso === 2);
+  const resp = enC.filter(e => respondio(e) || /respondi/.test(e.campos.campana.fin || ''));
+  const cand = EMP.filter(e => RUBROS_CAMPANA.includes(e.rubro) && e.etapa === 'Lead' && !contactado(e) && !e.no_contactar && !e.cliente && !esMXC(e) && !(e.campos && e.campos.campana) && !esSombra(e));
+  const porMail = cand.filter(e => e.email && !e.mail_invalido).length, porIG = cand.filter(e => !(e.email && !e.mail_invalido) && e.instagram).length;
+  const au = S.config && S.config.auto, on = !!(au && au.auto_campana);
+  const estado = h('span', { class: 'chip' + (on ? ' cli' : '') }, !db ? 'modo local' : !au || !('auto_campana' in au) ? 'sin instalar' : on ? 'Prendida' : 'Apagada');
+  const caja = h('div', { class: 'card campana' },
+    h('div', { class: 'row' }, h('b', { class: 'sp' }, 'Campaña por mail: gimnasios y kinesiología'), estado),
+    h('small', {}, CL().nombre + ' manda solo el primer mail (el texto aprobado de cada rubro) y, si a los 2\u00a0días no respondieron, el recordatorio en el mismo hilo. Lunes a viernes de 10 a 18\u00a0h, uno cada 10\u00a0minutos, hasta 30 por día. Entran también los de Gabriel. Las respuestas te llegan a la Bandeja y a ' + CL().nombre + ' como siempre.'),
+    h('div', { class: 'kpis' }, kpi(enC.length, 'mails enviados'), kpi(conRec.length, 'recordatorios'), kpi(resp.length, 'respondieron'), kpi(porMail, 'quedan por mandar')),
+    h('div', { class: 'row' }, h('small', { class: 'sp' }, porIG ? porIG + ' solo tienen Instagram: están en la cola de abajo para que les mandes el DM vos (Instagram no deja escribir primero desde un sistema).' : 'Ninguno de estos rubros queda solo con Instagram.'),
+      porIG ? h('button', { class: 'sec', type: 'button', onclick: () => { prospRubro = 'Gimnasio'; prospCanal = 'instagram'; ruta(); } }, 'Ver los de Instagram') : null),
+    h('a', { href: '#/claudio', class: 'enlace-tactil' }, 'Prender o apagar en ' + CL().nombre));
+  return caja;
+}
 function vProspeccion(app) {
+  const campanaOn = !!(S.config && S.config.auto && S.config.auto.auto_campana);   // campaña automática de Claudio prendida
   const base = EMP.filter(e => atendible(e) && !e.cliente && !(e.etiquetas || []).includes('embajador'));
   const sombra = canalesTrabajados(), esSombra = e => clavesCanal(e).some(k => sombra.has(k));
   const sinTocar = base.filter(e => e.etapa === 'Lead' && !contactado(e)), leads = sinTocar.filter(e => !esSombra(e)), ocultos = sinTocar.length - leads.length;
@@ -985,7 +1031,8 @@ function vProspeccion(app) {
   const igHoy = ms.filter(m => m.canal === 'instagram' && dirEf(m) === 'out' && m.fecha && m.fecha.slice(0, 10) === hoy()).length, mail24 = ult('mail');
   app.append(h('h2', {}, 'Prospección'),
     h('div', { class: 'kpis' }, kpi(leads.length.toLocaleString('es-UY'), 'leads sin contactar'), kpi(cont.length.toLocaleString('es-UY'), 'ya contactados'), kpi(cont.length ? Math.round(resp.length / cont.length * 100) + '%' : '–', 'respondieron (' + resp.length + ')'), kpi(igHoy + ' / ' + TOPE_IG, 'DMs Instagram hoy (tope sano)')),
-    h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). Nada se manda solo: abrís la ficha y enviás vos.')));
+    h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Reglas: mail primero (cupo Gmail ' + mail24 + ' / ~' + TOPE_MAIL + ' en 24 h), Instagram con tope de ' + TOPE_IG + ' DMs por día, y WhatsApp frío solo como último recurso (te bloquearon el número por esto). ' + (campanaOn ? 'Gimnasios y kinesiología con mail van solos por la campaña de ' + CL().nombre + '; el resto lo mandás vos desde la cola.' : 'Nada se manda solo: abrís la ficha y enviás vos.'))));
+  app.append(tarjetaCampana(base, esSombra));
   // embudo
   const cuenta = ETAPAS.map(et => [et, base.filter(e => e.etapa === et).length]), maxE = Math.max(1, ...cuenta.map(c => c[1]));
   app.append(h('div', { class: 'row' }, h('h3', { class: 'sp' }, 'Embudo'), h('a', { href: '#/embudo', class: 'enlace-tactil' }, 'Ver embudo completo')), h('div', { class: 'card' }, cuenta.map(([et, n]) => h('div', { class: 'barra emb' }, h('small', {}, et), h('div', { class: 'tira' }, h('i', { style: 'width:' + Math.round(n / maxE * 100) + '%' })), h('small', {}, n.toLocaleString('es-UY'))))));
@@ -996,11 +1043,12 @@ function vProspeccion(app) {
   const selC = h('select', { 'aria-label': 'Canal', onchange: ev => { prospCanal = ev.target.value; ruta(); } }, [['todos', 'Mail e Instagram'], ['mail', 'Mail'], ['instagram', 'Instagram'], ['whatsapp', 'WhatsApp (riesgo)']].map(([k, n]) => h('option', { value: k, selected: k === prospCanal }, n)));
   const P = { A: 0, B: 1, C: 2 };
   const ORD = { mail: 0, instagram: 1, whatsapp: 2 };
-  const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
+  const deCampana = e => campanaOn && RUBROS_CAMPANA.includes(e.rubro) && canalFrio(e) === 'mail';   // con la campaña prendida esos van solos: no se ofrecen a mano (evita mandarle dos veces)
+  const cola = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) && !deCampana(e) && (prospCanal === 'todos' ? canalFrio(e) !== 'whatsapp' : canalFrio(e) === prospCanal))
     .sort((a, b) => (P[a.prioridad] ?? 3) - (P[b.prioridad] ?? 3) || ORD[canalFrio(a)] - ORD[canalFrio(b)] || (a.nombre || '').localeCompare(b.nombre || '')).slice(0, 20);
   app.append(h('h3', {}, 'Cola de hoy (20)'), h('div', { class: 'row' }, selR, selC));
   // mails en tanda: los de la cola que van por mail y tienen texto de su rubro, sin pasar el cupo diario
-  const P2 = { A: 0, B: 1, C: 2 }, deMail = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e)).sort((a, b) => (P2[a.prioridad] ?? 3) - (P2[b.prioridad] ?? 3)), cupo = Math.max(0, TOPE_MAIL - mail24);
+  const P2 = { A: 0, B: 1, C: 2 }, deMail = leads.filter(e => (!prospRubro || e.rubro === prospRubro) && canalFrio(e) === 'mail' && TXT_RUBRO[e.rubro] && !bloqueada(e) && !deCampana(e)).sort((a, b) => (P2[a.prioridad] ?? 3) - (P2[b.prioridad] ?? 3)), cupo = Math.max(0, TOPE_MAIL - mail24);
   if (db && deMail.length && CFG.mlUrl) {
     const n = Math.min(deMail.length, cupo);
     app.append(h('div', { class: 'card tanda' }, h('div', { class: 'row' }, h('div', { class: 'sp' }, h('b', {}, n ? 'Mandar el mail de presentación a ' + n + (n === 1 ? ' lead' : ' leads') : 'Cupo de mails de hoy lleno'),
@@ -1037,23 +1085,23 @@ function vProspeccion(app) {
 
 /* ---------- "Responder solo" en modo sombra: lo que el sistema HARÍA, sin mandar nada (tabla respuestas_sombra) ---------- */
 async function vSombra(app) {
-  app.append(h('h2', {}, 'Respuestas en sombra'), h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Modo sombra: el sistema mira los mensajes nuevos de WhatsApp, Instagram y Facebook cada 5 minutos y decide qué contestaría solo. NO manda nada: acá ves sus decisiones para juzgar si acierta. Reglas en responder-solo-propuesta.md.')));
+  app.append(h('h2', {}, 'Respuestas automáticas'), h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Cada 5 minutos mira los mensajes nuevos de WhatsApp, Instagram y Facebook y decide si es una pregunta simple. Con "Respuestas de horarios, dirección y catálogo" prendido (Claudio → Lo que hace solo) esas salen de verdad y te avisa por Telegram; el resto queda acá como "habría respondido" para que juzgues si acierta.')));
   const zona = h('div', {}, esqueleto(5)); app.append(zona);
   if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
   const { data, error } = await db.from('respuestas_sombra').select('*').order('creada', { ascending: false }).limit(100);
   if (error) return zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, /does not exist|schema cache/i.test(error.message) ? 'Todavía no está creada la tabla respuestas_sombra (falta correr db/conexiones/07-sombra.sql).' : error.message)));
-  const si = data.filter(r => r.decision === 'responderia'), no = data.filter(r => r.decision === 'no');
+  const si = data.filter(r => r.decision === 'responderia'), sol = data.filter(r => r.decision === 'respondio'), no = data.filter(r => r.decision === 'no');
   const motivos = {}; no.forEach(r => { const k = (r.motivo || '').split(':')[0]; motivos[k] = (motivos[k] || 0) + 1; });
   const top = Object.entries(motivos).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => k + ' (' + n + ')').join(' · ');
   const fila = r => { const e = POR_ID.get(r.empresa_id);
     return h('div', { class: 'card' },
       h('div', { class: 'row' }, h('a', { class: 'sp item', href: '#/hilo/' + r.empresa_id }, h('b', {}, e ? e.nombre : 'Contacto ' + r.empresa_id), h('small', {}, (CANALES[r.canal] || [r.canal])[0] + ' · ' + new Date(r.creada).toLocaleString('es-UY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))),
-        h('span', { class: 'chip ' + (r.decision === 'responderia' ? 'cli' : 'gab') }, r.decision === 'responderia' ? 'Respondería' : 'No respondería')),
+        h('span', { class: 'chip ' + (r.decision === 'no' ? 'gab' : 'cli') }, r.decision === 'respondio' ? 'Respondió solo' : r.decision === 'responderia' ? 'Respondería' : 'No respondería')),
       h('small', {}, 'Cliente: «' + (r.texto_cliente || '').slice(0, 200) + '»'),
-      r.decision === 'responderia' ? h('p', { class: 'cita' }, r.borrador) : null,
+      r.decision !== 'no' ? h('p', { class: 'cita' }, r.borrador) : null,
       h('small', {}, [r.tema && 'Tema: ' + r.tema, r.motivo].filter(Boolean).join(' · '))); };
   zona.replaceChildren(...sinVacios(   // sin esto se veía "null" cuando no había motivos de "no"
-    h('div', { class: 'kpis' }, kpi(data.length, 'evaluados (últimos 100)'), kpi(si.length, 'habría respondido'), kpi(no.length, 'no habría respondido'), kpi(data.length ? Math.round(si.length / data.length * 100) + '%' : '–', 'automatizable')),
+    h('div', { class: 'kpis' }, kpi(data.length, 'evaluados (últimos 100)'), kpi(sol.length, 'respondió solo'), kpi(si.length, 'habría respondido'), kpi(no.length, 'no respondió')),
     top ? h('small', {}, 'Por qué no: ' + top) : null,
     ...(data.length ? data.map(fila) : [vacio('Todavía no evaluó mensajes. Aparecen cuando entra un mensaje nuevo de WhatsApp, Instagram o Facebook.')])));
 }
