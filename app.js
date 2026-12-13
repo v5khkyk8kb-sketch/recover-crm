@@ -121,21 +121,33 @@ function agregarEnviado(m, aviso) {
   S.mensajes.push(m);
 }
 const aFila = (t, o) => { const r = {}; for (const c of COLS[t]) { let v = c === 'descuento' ? o.desc : o[c]; r[c] = v === '' ? null : v ?? null; } if (t === 'tareas') { r.auto = !!o.auto; if (o.hecha) r.hecha_en = o.hecha_en = o.hecha_en || (o._sinFecha ? null : new Date().toISOString()); } return r; };
+// La ficha se unió con otra (pantalla Duplicados o el webhook de Instagram) y esta pantalla todavía tenía la vieja:
+// lo que colgaba de la vieja pasa a la que quedó (tabla fusiones). Devuelve true si encontró a dónde pasarlo.
+const esFK = error => /23503|foreign key/i.test(((error && error.code) || '') + ' ' + ((error && error.message) || ''));
+async function remapearFusion(o) {
+  if (!o || !o.empresa_id) return false;
+  const { data } = await db.from('fusiones').select('queda').eq('sale', o.empresa_id).order('id', { ascending: false }).limit(1);
+  if (!data || !data[0]) return false;
+  o.empresa_id = data[0].queda; DATOS_VER++;
+  return true;
+}
 let sincronizando = Promise.resolve();
 function sincronizar() {
   sincronizando = sincronizando.then(async () => {
     for (const t of Object.keys(COLS)) {
-      for (const o of S[t]) {
+      for (const o of S[t]) for (let intento = 0; intento < 2; intento++) {
         const fila = aFila(t, o), js = JSON.stringify(fila);
-        if (VISTO[t].get(String(o.id)) === js) continue;
+        if (VISTO[t].get(String(o.id)) === js) break;
         const nuevo = typeof o.id !== 'number';
         let cambios = fila;
         if (!nuevo && VISTO[t].has(String(o.id))) { const antes = JSON.parse(VISTO[t].get(String(o.id))); cambios = {}; for (const k of Object.keys(fila)) if (JSON.stringify(fila[k]) !== JSON.stringify(antes[k])) cambios[k] = fila[k]; }   // solo lo que cambió: no pisa lo que actualizó la base (pagos de MP, stock)
-        if (!nuevo && !Object.keys(cambios).length) { VISTO[t].set(String(o.id), js); continue; }
+        if (!nuevo && !Object.keys(cambios).length) { VISTO[t].set(String(o.id), js); break; }
         const { data, error } = nuevo ? await db.from(t).insert(fila).select('id').single() : await db.from(t).update(cambios).eq('id', o.id);
-        if (error) { avisarNoGuardo(error); console.error(t, error); continue; }   // queda pendiente: se reintenta en la próxima sincronización
+        if (error && intento === 0 && esFK(error) && await remapearFusion(o)) continue;   // la ficha se unió con otra: se reintenta con la que quedó
+        if (error) { avisarNoGuardo(error); console.error(t, error); break; }   // queda pendiente: se reintenta en la próxima sincronización
         if (nuevo) { const viejo = o.id; o.id = data.id; if (t === 'cotizaciones' && location.hash.includes(viejo)) location.hash = location.hash.replace(viejo, o.id); }
         VISTO[t].set(String(o.id), js);
+        break;
       }
     }
     const tc = JSON.stringify(S.config.tc ?? null);
@@ -317,7 +329,7 @@ function restaurarPendientes() {   // al abrir, con los datos recién traídos d
       lista.push(x.obj); n++;
     } else {
       const o = lista.find(o => o.id === x.id); if (!o) continue;
-      for (const [k, v] of Object.entries(x.cambios || {})) { if (x.t === 'cotizaciones' && k === 'descuento') o.desc = v; else o[k] = v; }
+      for (const [k, v] of Object.entries(x.cambios || {})) { if (k === 'empresa_id' && !POR_ID.has(v)) continue; if (x.t === 'cotizaciones' && k === 'descuento') o.desc = v; else o[k] = v; }
       n++;
     }
   }
@@ -1022,17 +1034,26 @@ async function refrescarMensajes(completo) {
     if (total) ULT_COMPLETO = Date.now();
     const conocidos = new Set(S.mensajes.map(m => String(m.id)));
     const nuevos = msgs.filter(m => !conocidos.has(String(m.id)));
-    if (nuevos.some(m => m.empresa_id && !POR_ID.has(m.empresa_id))) {      // llegó alguien que todavía no estaba en la lista
+    const previoEmp = new Map(S.mensajes.map(m => [m.id, m.empresa_id]));
+    const movidos = msgs.some(m => previoEmp.has(m.id) && previoEmp.get(m.id) !== m.empresa_id);   // se unieron fichas (Duplicados o el webhook)
+    if (movidos || nuevos.some(m => m.empresa_id && !POR_ID.has(m.empresa_id))) {      // llegó alguien que todavía no estaba en la lista, o se unieron fichas
       const emp = await traerTodo('empresas', EMP_COLS);
-      seed.empresas = emp.map(e => sinNulos({ ...e, primer_contacto: fechaCorta(e.primer_contacto), ultimo_contacto: fechaCorta(e.ultimo_contacto) })); armar();
+      seed.empresas = emp.map(e => sinNulos({ ...e, primer_contacto: fechaCorta(e.primer_contacto), ultimo_contacto: fechaCorta(e.ultimo_contacto) }));
+      for (const [id, fila] of PEND_EMP) { const e = seed.empresas.find(x => x.id === id); if (e) Object.assign(e, fila); }   // lo tuyo que todavía no subió no se pierde
+      armar();
     }
     const deBase = msgs.map(m => ({ ...m, fecha: fechaCorta(m.fecha) }));
-    deBase.forEach(m => VISTO.mensajes.set(String(m.id), JSON.stringify(aFila('mensajes', m))));
     const locales = S.mensajes.filter(m => typeof m.id !== 'number' && !deBase.some(d => d.empresa_id === m.empresa_id && d.direccion === m.direccion && (d.resumen || '') === (m.resumen || '')));
     const cambioSin = sinAsignar && JSON.stringify(sinAsignar) !== JSON.stringify(S.sinAsignar);
-    const borrados = total && S.mensajes.some(m => typeof m.id === 'number' && !deBase.some(d => d.id === m.id));
-    if (!nuevos.length && !cambioSin && !borrados) return;
-    S.mensajes = (total ? deBase : S.mensajes.filter(m => typeof m.id === 'number').concat(deBase)).concat(locales); if (sinAsignar) S.sinAsignar = sinAsignar;
+    const enBase = new Set(deBase.map(d => d.id)), previo = new Map(S.mensajes.map(m => [m.id, m]));
+    const borrados = total && S.mensajes.some(m => typeof m.id === 'number' && !enBase.has(m.id));
+    // mensaje que ya estaba pero cambió en la base (lo pasaron a otra ficha al unir duplicados, se editó): hay que tomar el de la base.
+    // Antes se marcaba como "visto" pero quedaba el viejo en pantalla, y al guardar cualquier cosa se intentaba subir el viejo encima.
+    const cambiados = deBase.some(d => { const o = previo.get(d.id); return o && JSON.stringify(aFila('mensajes', o)) !== JSON.stringify(aFila('mensajes', d)); });
+    deBase.forEach(m => VISTO.mensajes.set(String(m.id), JSON.stringify(aFila('mensajes', m))));
+    if (!nuevos.length && !cambioSin && !borrados && !cambiados) return;
+    S.mensajes = (total ? deBase : S.mensajes.filter(m => typeof m.id === 'number' && !enBase.has(m.id)).concat(deBase)).concat(locales); if (sinAsignar) S.sinAsignar = sinAsignar;
+    if (borrados || cambiados) DATOS_VER++;
     const entrantes = nuevos.filter(m => m.direccion === 'in');
     if (entrantes.length) {
       const e = POR_ID.get(entrantes[entrantes.length - 1].empresa_id), quien = e ? e.nombre : 'un cliente';
