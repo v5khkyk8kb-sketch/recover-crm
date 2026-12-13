@@ -1005,7 +1005,7 @@ async function mailsEnTanda(lista, boton) {
 /* campaña automática por mail a gimnasios y kinesiología (Edge Function claudio-auto, conexión 32) */
 const RUBROS_CAMPANA = ['Gimnasio', 'Kinesiología'];
 function tarjetaCampana(base, esSombra) {
-  const enC = EMP.filter(e => e.campos && e.campos.campana), conRec = enC.filter(e => e.campos.campana.recordatorio || e.campos.campana.paso === 2);
+  const enC = EMP.filter(e => e.campos && e.campos.campana && e.campos.campana.inicio), conRec = enC.filter(e => e.campos.campana.recordatorio || e.campos.campana.paso === 2);
   const resp = enC.filter(e => respondio(e) || /respondi/.test(e.campos.campana.fin || ''));
   const cand = EMP.filter(e => RUBROS_CAMPANA.includes(e.rubro) && e.etapa === 'Lead' && !contactado(e) && !e.no_contactar && !e.cliente && !esMXC(e) && !(e.campos && e.campos.campana) && !esSombra(e));
   const porMail = cand.filter(e => e.email && !e.mail_invalido).length, porIG = cand.filter(e => !(e.email && !e.mail_invalido) && e.instagram).length;
