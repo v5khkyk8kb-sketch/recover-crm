@@ -14,9 +14,12 @@ const pasoDe = e => { const ab = S.tareas.filter(t => t.empresa_id === e.id && !
 const cerrarTareasSeg = id => S.tareas.forEach(t => { if (t.empresa_id === id && !t.hecha && t.detalle === SEG_TAREA) t.hecha = true; });
 
 /* empresas en seguimiento que hay que mover hoy (vencido, de hoy o sin próximo paso) */
+let SEG_PEND_CACHE = null;   // el menú lo pide en cada pantalla: se rehace solo si cambiaron los datos o el día
 function segPendientes() {
-  const t = hoy();
-  return EMP.filter(e => enSeg(e) && !bloqueada(e)).filter(e => { const p = pasoDe(e); return !p || (p.vence && p.vence <= t); });
+  const t = hoy(), firma = DATOS_VER + ':' + t + ':' + S.tareas.length;
+  if (SEG_PEND_CACHE && SEG_PEND_CACHE.firma === firma) return SEG_PEND_CACHE.l.slice();
+  const l = EMP.filter(e => enSeg(e) && !bloqueada(e)).filter(e => { const p = pasoDe(e); return !p || (p.vence && p.vence <= t); });
+  SEG_PEND_CACHE = { firma, l }; return l.slice();
 }
 
 function programarSeg(e, d, queHacer) {

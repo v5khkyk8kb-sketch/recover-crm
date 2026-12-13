@@ -17,9 +17,12 @@ const pasoEmb = e => S.tareas.filter(t => t.empresa_id === e.id && !t.hecha && t
 const cerrarTareasEmb = id => S.tareas.forEach(t => { if (t.empresa_id === id && !t.hecha && t.detalle === EMB_TAREA) t.hecha = true; });
 const guardarEmb = (e, cambios) => { cambiar(e.id, { campos: { ...(e.campos || {}), emb: { ...datosEmb(e), ...cambios } } }, ['embajador']); return POR_ID.get(e.id); };
 
+let EMB_PEND_CACHE = null;   // el menú lo pide en cada pantalla: se rehace solo si cambiaron los datos o el día
 function embPendientes() {
-  const t = hoy();
-  return EMP.filter(e => enEmb(e) && !bloqueada(e)).filter(e => { const p = pasoEmb(e); return !p || (p.vence && p.vence <= t); });
+  const t = hoy(), firma = DATOS_VER + ':' + t + ':' + S.tareas.length;
+  if (EMB_PEND_CACHE && EMB_PEND_CACHE.firma === firma) return EMB_PEND_CACHE.l.slice();
+  const l = EMP.filter(e => enEmb(e) && !bloqueada(e)).filter(e => { const p = pasoEmb(e); return !p || (p.vence && p.vence <= t); });
+  EMB_PEND_CACHE = { firma, l }; return l.slice();
 }
 
 function programarEmb(e, d) {

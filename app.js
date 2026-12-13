@@ -1,4 +1,5 @@
 'use strict';
+var DATOS_VER = 0;   // sube con cada cambio de datos (armar/guardar): las cuentas caras (avisos de Claudio, menú, pendientes) se rehacen solo si cambió algo
 /* Recover CRM — Fase 1. Modo local: datos migrados (data/seed.json) + tus cambios en este navegador (localStorage).
    Al conectar Supabase (db/schema.sql) los cambios pasan a la base compartida. */
 
@@ -103,6 +104,7 @@ function guardarFiltros() {
   filtrosT = setTimeout(() => { try { const prev = JSON.parse(localStorage.getItem(KEY) || '{}'); localStorage.setItem(KEY, JSON.stringify(db ? { ...prev, filtros: S.filtros, segmentos: S.segmentos, claudio: S.claudio } : S)); } catch (_) {} }, 400);
 }
 function guardar() {
+  DATOS_VER++;
   try { localStorage.setItem(KEY, JSON.stringify(db ? { filtros: S.filtros, segmentos: S.segmentos, claudio: S.claudio } : S)); } catch (e) { toast('No pude guardar en este navegador'); }
   if (db) sincronizar();
 }
@@ -193,6 +195,7 @@ async function cargarDesdeBase() {
       auto: Object.fromEntries(config.filter(c => /^auto_/.test(c.clave)).map(c => [c.clave, c.valor === true || c.valor === 'true'])) } };   // interruptores de lo que Claudio hace solo (conexión 32)
   for (const t of Object.keys(COLS)) S[t].forEach(o => VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o))));
   VISTO.tc = JSON.stringify(S.config.tc ?? null);
+  ULT_COMPLETO = Date.now();   // recién bajada entera: los próximos "ponerse al día" traen solo lo nuevo
 }
 // abrir la app sin señal: antes mostraba la pantalla de ingreso con "No pude leer la base… ¿Tu mail está en permitidos?" (parecía que te habían sacado)
 function pantallaSinRed() {
@@ -254,6 +257,7 @@ let EMP = [], POR_ID = new Map();
 // la cuenta de Mercado Libre vende Recover y MXC: los compradores de MXC quedan marcados (campos.negocio = 'mxc', lo pone la sincronización)
 const esMXC = e => !!(e && e.campos && e.campos.negocio === 'mxc');
 function armar() {
+  DATOS_VER++;
   const todas = seed.empresas.concat(S.nuevas).map(e => S.patch[e.id] ? { ...e, ...S.patch[e.id] } : e);
   POR_ID = new Map(todas.map(e => [e.id, e]));   // todas: la Bandeja y los avisos abren también las de MXC
   EMP = todas.filter(e => !esMXC(e));            // listas de Recover (Contactos, Pipeline, Prospección, Rendimiento…): sin los clientes de MXC
@@ -997,12 +1001,25 @@ const escribiendo = () => {
   if (document.querySelector('[data-esperando]')) return true;                               // hay un envío en cuenta regresiva                                       // la cotización armada vive solo en pantalla
   return [...document.querySelectorAll('textarea')].some(t => (t.value || '').trim() && t.dataset.editado);   // solo cuenta si lo tocaste (los borradores de la IA no frenan el refresco)       // borrador escrito aunque el foco esté en un botón o selector
 };
-async function refrescarMensajes() {
+/* Ponerse al día: antes bajaba TODOS los mensajes cada vez (con 3.000 mensajes, ~400 KB y una trabada en cada foco o mensaje nuevo).
+   Ahora baja solo los que tienen id mayor al último que ya hay; la lista completa (para ver borrados o cambios) cada 10 minutos
+   o cuando la base avisa que se editó o borró un mensaje. */
+const COLS_MSG = 'id,empresa_id,canal,direccion,fecha,resumen,externo_id';
+let ULT_COMPLETO = 0, PEDIR_COMPLETO = false;
+async function traerDesde(tabla, cols, desdeId) {
+  const out = [];
+  for (let d = 0; ; d += 1000) { const { data, error } = await db.from(tabla).select(cols).gt('id', desdeId).order('id').range(d, d + 999); if (error) throw new Error(tabla + ': ' + error.message); out.push(...data); if (data.length < 1000) return out; }
+}
+async function refrescarMensajes(completo) {
   if (!db) return;
+  if (completo === true) PEDIR_COMPLETO = true;
   if (refrescando) { repetir = true; return; }
   refrescando = true;
   try {
-    const [msgs, sinAsignar] = await Promise.all([traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+    const maxId = S.mensajes.reduce((mx, m) => typeof m.id === 'number' && m.id > mx ? m.id : mx, 0);
+    const total = PEDIR_COMPLETO || !maxId || Date.now() - ULT_COMPLETO > 10 * 60e3; PEDIR_COMPLETO = false;
+    const [msgs, sinAsignar] = await Promise.all([total ? traerTodo('mensajes', COLS_MSG) : traerDesde('mensajes', COLS_MSG, maxId), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+    if (total) ULT_COMPLETO = Date.now();
     const conocidos = new Set(S.mensajes.map(m => String(m.id)));
     const nuevos = msgs.filter(m => !conocidos.has(String(m.id)));
     if (nuevos.some(m => m.empresa_id && !POR_ID.has(m.empresa_id))) {      // llegó alguien que todavía no estaba en la lista
@@ -1013,8 +1030,9 @@ async function refrescarMensajes() {
     deBase.forEach(m => VISTO.mensajes.set(String(m.id), JSON.stringify(aFila('mensajes', m))));
     const locales = S.mensajes.filter(m => typeof m.id !== 'number' && !deBase.some(d => d.empresa_id === m.empresa_id && d.direccion === m.direccion && (d.resumen || '') === (m.resumen || '')));
     const cambioSin = sinAsignar && JSON.stringify(sinAsignar) !== JSON.stringify(S.sinAsignar);
-    if (!nuevos.length && !cambioSin) return;
-    S.mensajes = deBase.concat(locales); if (sinAsignar) S.sinAsignar = sinAsignar;
+    const borrados = total && S.mensajes.some(m => typeof m.id === 'number' && !deBase.some(d => d.id === m.id));
+    if (!nuevos.length && !cambioSin && !borrados) return;
+    S.mensajes = (total ? deBase : S.mensajes.filter(m => typeof m.id === 'number').concat(deBase)).concat(locales); if (sinAsignar) S.sinAsignar = sinAsignar;
     const entrantes = nuevos.filter(m => m.direccion === 'in');
     if (entrantes.length) {
       const e = POR_ID.get(entrantes[entrantes.length - 1].empresa_id), quien = e ? e.nombre : 'un cliente';
@@ -1052,9 +1070,9 @@ function actualizarConBorradores() {
 }
 function activarTiempoReal() {
   let t = null;
-  const pedir = () => { clearTimeout(t); t = setTimeout(refrescarMensajes, 400); };
+  const pedir = completo => { clearTimeout(t); if (completo === true) PEDIR_COMPLETO = true; t = setTimeout(refrescarMensajes, 400); };
   db.channel('mensajes-en-vivo')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'mensajes' }, pedir)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'mensajes' }, p => pedir(!!p && p.eventType !== 'INSERT'))   // editado o borrado: lista completa
     .on('postgres_changes', { event: '*', schema: 'public', table: 'mensajes_sin_asignar' }, pedir)
     .subscribe();
   // Red de seguridad: si se corta la conexión en vivo (celular dormido, wifi), al volver o cada 30 s se pone al día.

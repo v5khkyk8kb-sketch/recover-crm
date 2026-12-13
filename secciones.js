@@ -67,7 +67,14 @@ const RAZON = {
   2: () => 'Consulta o respuesta que espera una contestación tuya.',
   3: () => 'Respuesta automática, agradecimiento o "no": baja urgencia.' };
 
+// avisos() se pedía 2 o 3 veces por pantalla (menú, Hoy, Claudio) y con la base real tardaba ~40 ms: se reusa mientras no cambie nada
+let AVISOS_CACHE = null;
 function avisos() {
+  const ms = S.mensajes || [], firma = [DATOS_VER, RES_VER, hoy(), Math.floor(Date.now() / 6e5), (seed.mensajes || []).length, ms.length, (ms[ms.length - 1] || {}).id, (S.tareas || []).length, (S.ventas || []).length].join(':');
+  if (AVISOS_CACHE && AVISOS_CACHE.firma === firma) return AVISOS_CACHE.l;
+  const l = avisosCalc(); AVISOS_CACHE = { firma, l }; return l;
+}
+function avisosCalc() {
   const c = CL(), t = hoy(), out = [];
   for (const hl of hilos()) {
     const e = hl.e; if (!atendible(e) || esMXC(e)) continue;   // las preguntas de MXC no van a Claudio de Recover
@@ -88,7 +95,8 @@ function avisos() {
   for (const x of S.tareas) {
     if (x.hecha || !x.vence || x.vence >= t) continue;
     const e = POR_ID.get(x.empresa_id); if (e && !atendible(e)) continue;
-    out.push({ key: 'tarea:' + x.id, emp: x.empresa_id, tarea: x, p: 2, tipo: 'Tarea vencida', canal: x.canal, fecha: x.vence, texto: x.titulo, razon: `Vencida hace ${dias(x.vence)} días: ${x.titulo}` });
+    const dv = dias(x.vence);
+    out.push({ key: 'tarea:' + x.id, emp: x.empresa_id, tarea: x, p: 2, tipo: 'Tarea vencida', canal: x.canal, fecha: x.vence, texto: x.titulo, razon: `Vencida hace ${dv} ${dv === 1 ? 'día' : 'días'}: ${x.titulo}` });
   }
   const conMsgIn = new Set(out.filter(a => a.tipo !== 'Tarea vencida').map(a => a.emp));
   // Seguimiento en secuencia: cuenta los mensajes que le mandamos desde su última respuesta (el 1º es el catálogo u oferta).
@@ -271,8 +279,14 @@ function esfera(lista, nombre) {
     const X = x * cy + z * sy; let Z = -x * sy + z * cy; const Y = y * cx - Z * sx; Z = y * sx + Z * cx;
     const k = 1 / (1.5 - Z * .45); return { px: W / 2 + X * R * 1.25 * k, py: H / 2 + Y * R * k, z: Z, k };
   }
+  // fuera de pantalla (bajaste a las tarjetas) no se dibuja: ahorra batería en el celular y el scroll no se traba
+  let visible = true, corriendo = false;
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible && !corriendo) { corriendo = true; requestAnimationFrame(cuadro); } }) : null;
+  if (io) io.observe(cv);
   function cuadro(t) {
-    if (!cv.isConnected) return; medir();
+    if (!cv.isConnected) { if (io) io.disconnect(); corriendo = false; return; }
+    if (!visible) { corriendo = false; return; }
+    medir();
     const R = Math.min(W * .42, H * .5), cx0 = W / 2, cy0 = H / 2 + Math.sin(t * .0012) * 5, rc = Math.min(W, H) * .13;
     if (!quieto && !drag) rotY += .0028;
     g.clearRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
@@ -315,7 +329,7 @@ function esfera(lista, nombre) {
     g.fillStyle = 'rgba(220,240,255,.95)'; g.font = '600 ' + Math.round(rc * .36) + 'px system-ui,sans-serif'; g.textAlign = 'center';
     g.shadowColor = 'rgba(2,6,14,.95)'; g.shadowBlur = 8; g.fillText(nombre, cx0, cy0 + rc * 1.65); g.shadowBlur = 0; g.shadowColor = 'transparent';
     vis.filter(v => v.z >= 0).forEach(v => { hilo(v); punto(v); });
-    if (!quieto || !cv.dataset.listo) { cv.dataset.listo = 1; requestAnimationFrame(cuadro); }
+    if (!quieto || !cv.dataset.listo) { cv.dataset.listo = 1; requestAnimationFrame(cuadro); } else corriendo = false;
   }
   // con el dedo el blanco es más grande (un dedo tapa ~40 px) que con el mouse
   const cerca = (ev, radio = ev.pointerType === 'mouse' ? 20 : 30) => { const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; let mejor = null, d2 = radio * radio; for (const v of vis) { const d = (v.px - x) ** 2 + (v.py - y) ** 2; if (d < d2) { d2 = d; mejor = v; } } return mejor && { v: mejor, x, y }; };
@@ -343,7 +357,7 @@ function esfera(lista, nombre) {
   cv.addEventListener('pointercancel', () => { soltar(); hover = null; tip.classList.remove('on'); });
   cv.addEventListener('lostpointercapture', soltar);
   cv.addEventListener('pointerleave', () => { hover = null; tip.classList.remove('on'); });
-  requestAnimationFrame(cuadro);
+  corriendo = true; requestAnimationFrame(cuadro);
   return caja;
 }
 
@@ -870,19 +884,22 @@ function menuTexto(n) {   // "Claudio · para resolver" → Claudio + "para reso
   const m = n.match(/^(.+?) \((.+)\)$/) || n.match(/^(.+?) · (.+)$/);
   return h('span', { class: 'sp menu-txt' }, h('span', { class: 'menu-t' }, m ? m[1] : n), m ? h('small', { class: 'menu-sub' }, m[2]) : null);
 }
+let MENU_FIRMA = '';   // el menú y la barra de abajo se rearman solo si cambió la sección activa o un número
 function marcarMenu(v) {
   const cont = $('#menu-items'); if (!cont) return;
   const av = avisos(), tareasV = S.tareas.filter(t => !t.hecha && t.vence && t.vence < hoy()).length, sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
   const badge = { claudio: av.filter(a => a.p <= 1).length, bandeja: sinR, tareas: tareasV, seguimiento: typeof segPendientes === 'function' ? segPendientes().length : 0, embajadores: typeof embPendientes === 'function' ? embPendientes().length : 0 };
-  const activo = ALIAS[v] || v, plano = MENU.flatMap(([, l]) => l);
+  const activo = ALIAS[v] || v, plano = MENU.flatMap(([, l]) => l), firma = activo + JSON.stringify(badge);
+  if (firma !== MENU_FIRMA || !cont.firstChild || !$('#tabs').firstChild) { MENU_FIRMA = firma;
   cont.replaceChildren(h('div', { class: 'marca' }, h('img', { src: 'logo.png', alt: 'Recover' }), h('small', {}, 'CRM')),
     ...MENU.map(([t, items]) => h('div', {}, h('h4', {}, t), items.map(([k, i, n]) => h('a', { href: '#/' + k, class: k === activo ? 'on' : '', 'aria-current': k === activo ? 'page' : null, onclick: cerrarMenu },
       ico(i, 20), menuTexto(n), badge[k] ? h('em', { 'aria-label': badge[k] + ' pendientes' }, badge[k] > 99 ? '99+' : badge[k]) : null)))));
   const tabs = $('#tabs');
   tabs.replaceChildren(...TABS.map(([k, i, n]) => h('a', { href: '#/' + k, class: k === activo ? 'on' : '', 'data-t': k, 'aria-current': k === activo ? 'page' : null }, ico(i, 22), n, badge[k] ? h('em', {}, badge[k] > 99 ? '99+' : badge[k]) : null)),
     h('a', { href: '#/menu', onclick: ev => { ev.preventDefault(); abrirMenu(); } }, ico('menu', 22), 'Menú'));
+  }
   const it = plano.find(x => x[0] === activo); $('#tit').textContent = TITULOS[v] || (it ? it[2].split(' (')[0].split(' · ')[0] : '');   // "Claudio · para resolver" → "Claudio" (en el celular se cortaba "CLAUDIO · PARA R…")
-  $('#menubtn').replaceChildren(ico('menu', 24)); $('#buscarbtn').replaceChildren(ico('search', 22));
+  if (!$('#menubtn svg')) $('#menubtn').replaceChildren(ico('menu', 24)); if (!$('#buscarbtn svg')) $('#buscarbtn').replaceChildren(ico('search', 22));
   pintarPie(); cerrarMenu();
 }
 const menuMovil = () => !matchMedia('(min-width:900px)').matches;
@@ -962,8 +979,10 @@ function abrirMailRubro(e, c = 'mail') {
 /* Duplicados: un Lead que comparte teléfono, mail o Instagram con alguien ya trabajado no se ofrece en frío (sería escribirle dos veces, o a quien dijo que no). */
 const clavesCanal = e => { const t = String(e.telefono || '').replace(/\D/g, '').slice(-8), m = String(e.email || '').trim().toLowerCase(), ig = String(e.instagram || '').trim().toLowerCase().replace(/^@/, '');
   return [t.length === 8 && 't:' + t, m && 'm:' + m, ig && 'i:' + ig].filter(Boolean); };
+let TRAB_CACHE = null;
 function canalesTrabajados() {
-  const s = new Set();
+  const firma = DATOS_VER + ':' + todosMsgs().length; if (TRAB_CACHE && TRAB_CACHE.firma === firma) return TRAB_CACHE.s;
+  const s = new Set(); TRAB_CACHE = { firma, s };
   for (const e of POR_ID.values()) if (e.etapa !== 'Lead' || e.no_contactar || e.cliente || contactado(e)) clavesCanal(e).forEach(k => s.add(k));
   return s;
 }
