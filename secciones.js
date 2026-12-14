@@ -440,18 +440,29 @@ async function mandarML(e, texto) {   // manda y anota (sin tocar la pantalla); 
   }
   cambiar(e.id, { ultimo_contacto: ahora() });
 }
+/* Mientras sale el mensaje (14/12): el botón dice "Enviando…" y, en la conversación, el mensaje aparece al final como "enviando…"
+   (más tenue). Antes solo quedaba el botón gris 1 a 3 s sin ver qué pasaba. Si sale, la pantalla se redibuja con el mensaje real;
+   si no sale, se saca y el texto sigue en la caja para reintentar. Devuelve la función que deja todo como estaba. */
+function mostrarEnviando(ta, boton, canal, texto) {
+  const antes = [...boton.childNodes];
+  boton.disabled = true; boton.replaceChildren('Enviando…'); ta.disabled = true;
+  const chat = document.querySelector('#app .chat');
+  const b = chat && texto ? h('div', { class: 'burbuja out enviando' }, h('small', {}, [horaDe(ahora()), (CANALES[canal] || [canal])[0], 'enviando…'].filter(Boolean).join(' · ')), h('div', {}, texto)) : null;
+  if (b) { chat.append(b); chat.scrollTop = chat.scrollHeight; }
+  return () => { if (b) b.remove(); boton.replaceChildren(...antes); boton.disabled = false; ta.disabled = false; };
+}
 async function enviarML(e, ta, key, boton) {
   const texto = textoSinRaya(ta.value).trim();
   if (!mlObjetivo(e)) return toast('No encuentro una pregunta o compra de Mercado Libre para responder');
   if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
-  boton.disabled = true;
+  const deshacer = mostrarEnviando(ta, boton, 'mercadolibre', texto);
   try {
     await mandarML(e, texto);
     if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por Mercado Libre'); ruta();
   } catch (err) {
-    boton.disabled = false;
+    deshacer();
     const m = String(err.message || '');
     const explic = /blocked_by_conversation_initiated_by_seller/.test(m) ? 'Mercado Libre no deja que el vendedor abra la conversación con este comprador (límite de mensajes iniciados por el vendedor). Solo se puede escribir cuando el comprador escribe primero, o con los mensajes que ofrece Mercado Libre dentro de la compra, en la web o la app de Mercado Libre.'
       : /blocked_by_/.test(m) ? 'Mercado Libre bloqueó este mensaje (' + m.replace(/^.*?:\s*/, '') + '). Probá desde la web o la app de Mercado Libre.'
@@ -509,12 +520,12 @@ async function enviarWA(e, ta, key, boton, plantilla) {
   const texto = textoSinRaya(ta.value).trim();
   if (!plantilla && !texto) return (ta.focus(), toast('Escribí la respuesta primero'));
   const que = plantilla ? 'la plantilla "' + plantilla.nombre + '":\n\n' + plantilla.texto : ':\n\n' + texto;
-  boton.disabled = true;
+  const deshacer = mostrarEnviando(ta, boton, 'whatsapp', plantilla ? plantilla.texto : texto);
   try {
     const j = await llamarWA(plantilla ? { empresa_id: e.id, plantilla: { nombre: plantilla.nombre, idioma: plantilla.idioma, variables: plantilla.variables, texto: plantilla.texto } } : { empresa_id: e.id, texto });
     if (!j.ok) {
       if (j.codigo === 'fuera_de_ventana') {   // texto libre no permitido: ofrece plantilla
-        boton.disabled = false;
+        deshacer();
         const p = await dialogoPlantillaWA(e);
         if (p) return enviarWA(e, ta, key, boton, p);
         return;
@@ -527,7 +538,7 @@ async function enviarWA(e, ta, key, boton, plantilla) {
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por WhatsApp' + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió por WhatsApp:\n' + textoError(err.message)); }
+  } catch (err) { deshacer(); alert('No se envió por WhatsApp:\n' + textoError(err.message)); }
 }
 /* Facebook Messenger / Instagram: responde directo desde el CRM por la Edge Function meta-enviar (exige tu sesión). Pide confirmación.
    Solo se puede responder a quien escribió primero y dentro de las 24 h desde su último mensaje. */
@@ -535,7 +546,7 @@ const hayMeta = (e, canal) => !!(e.campos && e.campos['meta_' + canal + '_id']);
 async function enviarMeta(e, canal, ta, key, boton) {
   const texto = textoSinRaya(ta.value).trim(), nom = CANALES[canal][0];
   if (!texto) return (ta.focus(), toast('Escribí la respuesta primero'));
-  boton.disabled = true;
+  const deshacer = mostrarEnviando(ta, boton, canal, texto);
   try {
     const tokenSes = await tokenSesion();
     const r = await fetch(CFG.metaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, canal, texto }) });
@@ -547,7 +558,7 @@ async function enviarMeta(e, canal, ta, key, boton) {
     cambiar(e.id, { ultimo_contacto: ahora() }); if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Enviado por ' + nom + (j.aviso ? ' (' + j.aviso + ')' : '')); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió por ' + nom + ':\n' + textoError(err.message)); }
+  } catch (err) { deshacer(); alert('No se envió por ' + nom + ':\n' + textoError(err.message)); }
 }
 /* Mail: sale de la cuenta de Gmail de Recover por el Apps Script (mismo que Mercado Libre; exige tu sesión). Sin abrir tu programa de correo. */
 const hayMail = e => !!(e.email && !e.mail_invalido && db && CFG.mlUrl);
@@ -566,13 +577,13 @@ async function mandarMail(e, asunto, texto) {
 }
 async function enviarMail(e, ta, key, boton) {
   const texto = textoSinRaya(ta.value).trim(); if (!texto) return (ta.focus(), toast('Escribí el mail primero'));
-  boton.disabled = true;
+  const deshacer = mostrarEnviando(ta, boton, 'mail', texto);
   try {
     await mandarMail(e, (ta._asunto && ta._asunto()) || 'Recover', texto);
     if (key) cerrarAvisoTrasEnviar(e, key);
     ta._despues && ta._despues();
     toast('Mail enviado a ' + e.email); ruta();
-  } catch (err) { boton.disabled = false; alert('No se envió el mail:\n' + textoError(err.message)); }
+  } catch (err) { deshacer(); alert('No se envió el mail:\n' + textoError(err.message)); }
 }
 function bloqueEnvio(e, ta, canalPref, key, ia, extras = []) {
   ta.dataset.clave = e.id + '|' + String(key || 'hilo').split(':')[0];   // estable aunque llegue un mensaje nuevo (la clave del aviso cambia con la fecha)   // para conservar lo escrito si se actualiza la pantalla
