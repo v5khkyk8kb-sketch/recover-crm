@@ -4,7 +4,10 @@
 :root{--ease:cubic-bezier(.2,.8,.2,1);--lev:0 1px 0 rgba(255,255,255,.35) inset,0 -3px 0 rgba(0,0,0,.28) inset}
 
 /* ---------- botones 3D ---------- */
-button,.btn{isolation:isolate;transform:translateZ(0);
+/* 14/12: sin transform:translateZ(0). Le daba a CADA botón su propia capa en la placa de video (Claudio tiene ~240 botones,
+   Agenda ~110): en el celular eso es mucha memoria y scroll más trabado. El hundirse al tocar sigue igual (la transición sola
+   pide la capa mientras dura). */
+button,.btn{isolation:isolate;
   transition:transform .18s var(--ease),box-shadow .18s var(--ease),filter .18s var(--ease),background-color .18s;
   box-shadow:var(--lev),0 6px 18px rgba(25,227,255,.22),0 2px 0 rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 button.sec,.btn.sec{box-shadow:0 1px 0 rgba(255,255,255,.08) inset,0 -2px 0 rgba(0,0,0,.3) inset,0 2px 0 rgba(0,0,0,.35)}
