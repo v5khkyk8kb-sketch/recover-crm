@@ -1,10 +1,11 @@
 /* Service worker: hace instalable la app y guarda la "carcasa" (HTML, JS, CSS, logo) para abrir al instante.
-   NUNCA guarda datos: todo lo que no sea de esta misma página (Supabase, Google, CDN) va directo a la red.
+   El service worker NUNCA guarda datos: todo lo que no sea de esta misma página (Supabase, Google, CDN) va directo a la red.
+   (La copia de los datos para abrir sin señal la guarda la app en IndexedDB, solo del usuario que entró: ver "copia de los datos" en app.js.)
    Estrategia (14/12, v85): la carcasa sale de lo guardado SIN esperar a la red. Antes le preguntaba a GitHub archivo por archivo
    si había cambios: ~1 s en cada apertura, y con mala señal mucho más. La versión nueva llega con un sw.js nuevo (VERSION
    distinta): el navegador lo revisa en cada apertura, baja TODA la carcasa junta (nunca se mezclan archivos de dos versiones)
    y la app se recarga sola si recién abriste o cuando volvés a ella (ui.js). */
-const VERSION = 'recover-crm-v85';
+const VERSION = 'recover-crm-v86';
 const CARCASA = ['./', 'index.html', 'app.js', 'ui.js', 'secciones.js', 'seguimiento.js', 'embajadores.js','importar.js','rendimiento.js','cotizacion-pdf.js','duplicados.js','cobros.js','finanzas.js','mercadolibre.js','rapidas.js','embudo.js','claudio.js','interfaz.js','interfaz.css','config.js','styles.css','futuro.css', 'logo.png', 'manifest.webmanifest', 'icon-192.png'];
 const EN_CARCASA = new Set(CARCASA.map(x => new URL(x, location).pathname));
 // cache 'reload': cada archivo directo de GitHub, nunca la copia que el navegador guardó de la versión anterior

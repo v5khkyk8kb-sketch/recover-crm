@@ -196,9 +196,13 @@ details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 :root[data-theme=light] button.ok,:root[data-theme=light] .btn.ok{color:#02140c}
 :root[data-theme=light] .envio-fila .enviar,:root[data-theme=light] button.enviar{background:linear-gradient(135deg,#0a8fb0,#2f6bff 50%,#7b4bff);color:#fff}
 /* aviso fijo de mensajes nuevos mientras escribís */
-#aviso-nuevos{position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:45;display:flex;align-items:center;gap:10px;width:min(560px,calc(100% - 24px));padding:8px 8px 8px 14px;border-radius:14px;background:rgba(8,16,36,.94);border:1px solid var(--brand);box-shadow:0 0 24px rgba(25,227,255,.35);color:var(--text);backdrop-filter:blur(10px);animation:avisoBaja .25s ease-out}
-#aviso-nuevos .sp{font-size:14px;line-height:1.3;overflow-wrap:anywhere}#aviso-nuevos button{min-height:40px;padding:6px 14px;white-space:nowrap}#aviso-nuevos .cerrar{padding:6px 12px;font-size:18px}
-:root[data-theme=light] #aviso-nuevos{background:rgba(255,255,255,.96)}
+#aviso-nuevos,#aviso-foto{position:fixed;left:50%;transform:translateX(-50%);top:calc(70px + env(safe-area-inset-top));z-index:45;display:flex;align-items:center;gap:10px;width:min(560px,calc(100% - 24px));padding:8px 8px 8px 14px;border-radius:14px;background:rgba(8,16,36,.94);border:1px solid var(--brand);box-shadow:0 0 24px rgba(25,227,255,.35);color:var(--text);backdrop-filter:blur(10px);animation:avisoBaja .25s ease-out}
+#aviso-nuevos .sp,#aviso-foto .sp{font-size:14px;line-height:1.3;overflow-wrap:anywhere}#aviso-nuevos button,#aviso-foto button{min-height:40px;padding:6px 14px;white-space:nowrap}#aviso-nuevos .cerrar,#aviso-foto .cerrar{padding:6px 12px;font-size:18px}
+/* "Actualizando los datos…" (copia del celular en pantalla, 14/12): chiquito y discreto */
+/* "Sin señal": el texto arriba y, si no entran al lado, los botones abajo a la derecha (en el celular angosto se cortaba el texto) */
+#aviso-foto.sin-senal{flex-wrap:wrap}#aviso-foto.sin-senal .sp{flex:1 1 200px}#aviso-foto.sin-senal .sp small{display:block;font-size:12.5px;color:var(--text-2)}#aviso-foto .botones{display:flex;gap:8px;margin-left:auto}
+#aviso-foto.chico{width:auto;max-width:calc(100% - 24px);padding:6px 14px;border-color:var(--border);box-shadow:none}#aviso-foto.chico .sp{font-size:13px;color:var(--text-2)}
+:root[data-theme=light] #aviso-nuevos,:root[data-theme=light] #aviso-foto{background:rgba(255,255,255,.96)}
 @keyframes avisoBaja{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
 /* Rendimiento */
 .rend .rend-fila{padding:10px 0;border-top:1px solid var(--border)}.rend .rend-fila:first-child{border-top:0;padding-top:0}

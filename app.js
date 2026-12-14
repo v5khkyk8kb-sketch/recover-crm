@@ -133,6 +133,7 @@ async function remapearFusion(o) {
 }
 let sincronizando = Promise.resolve();
 function sincronizar() {
+  if (SOLO_FOTO) { guardarPendientes(); return; }   // mostrando la copia del celular: se sube cuando lleguen los datos frescos (sin pisar ni duplicar)
   sincronizando = sincronizando.then(async () => {
     for (const t of Object.keys(COLS)) {
       for (const o of S[t]) for (let intento = 0; intento < 2; intento++) {
@@ -199,11 +200,19 @@ function claudioDesdeBase(filas, config, local) {
   return c;
 }
 const EMP_COLS = 'id,nombre,rubro,departamento,localidad,direccion,telefono,telefono_tipo,telefonos_extra,instagram,email,emails_extra,web,google_maps,resenas,prioridad,origen,etapa,canales_usados,primer_contacto,ultimo_contacto,notas,historial_resumen,no_contactar,no_contactar_motivo,no_contactar_fecha,cliente,segmento_gabriel,sin_whatsapp,mail_invalido,etiquetas,nombres_fusionados,valor_estimado,campos';
-async function cargarDesdeBase() {
-  $('#app').replaceChildren(esqueleto(4));
+// traer todo de la base (8 tablas en paralelo) sin tocar lo que está en pantalla
+async function traerDeBase() {
   const [empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar] = await Promise.all([
     traerTodo('empresas', EMP_COLS),
     traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+  return { empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar };
+}
+async function cargarDesdeBase() {
+  $('#app').replaceChildren(esqueleto(4));
+  armarDesdeBase(await traerDeBase());
+}
+// arma los datos del CRM (seed, S, VISTO) con lo que llegó de la base
+function armarDesdeBase({ empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar }) {
   const fecha = v => v && String(v).replace('T', ' ').slice(0, 16);
   seed = { empresas: empresas.map(e => sinNulos({ ...e, primer_contacto: fecha(e.primer_contacto), ultimo_contacto: fecha(e.ultimo_contacto) })), mensajes: [], tareas: [], etapas: [],
     informe: 'Datos desde Supabase. El informe de la migración está en crm/migracion/salida/informe.md.' };
@@ -213,9 +222,106 @@ async function cargarDesdeBase() {
     cotizaciones: cotizaciones.map(c => ({ ...c, desc: +c.descuento, total: +c.total })), ventas: ventas.map(v => ({ ...v, total: +v.total, costo: v.costo == null ? null : +v.costo, ganancia: v.ganancia == null ? null : +v.ganancia })),
     config: { tc: (config.find(c => c.clave === 'tc') || {}).valor ?? null,
       auto: Object.fromEntries(config.filter(c => /^auto_/.test(c.clave)).map(c => [c.clave, c.valor === true || c.valor === 'true'])) } };   // interruptores de lo que Claudio hace solo (conexión 32)
-  for (const t of Object.keys(COLS)) S[t].forEach(o => VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o))));
+  for (const t of Object.keys(COLS)) { VISTO[t].clear(); S[t].forEach(o => VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o)))); }
   VISTO.tc = JSON.stringify(S.config.tc ?? null);
   ULT_COMPLETO = Date.now();   // recién bajada entera: los próximos "ponerse al día" traen solo lo nuevo
+  FOTO_FRESCA = Date.now();
+}
+
+/* ---------- copia de los datos en este celular o compu (14/12, v86; pedido de Joaquín: "Sí, hacelo") ----------
+   Al abrir, se ve al instante lo último que bajó (y sin señal, igual); en paralelo se bajan los datos frescos y reemplazan a la
+   copia SIN perder lo que tocaste mientras tanto. Se guarda en IndexedDB de este navegador, solo para el usuario que entró, y se
+   borra al cerrar sesión, si entra otro usuario o si la base rechaza la sesión. Con más de 14 días no se usa.
+   Mientras se ve la copia (SOLO_FOTO): lo que va por sincronizar (tareas, notas, ventas…) espera a los datos frescos (queda en el
+   celular, como sin señal); los cambios de fichas se mandan al momento y se anotan (CAMBIOS_FOTO) para ponerlos encima de lo
+   que llegue, por si lo fresco salió antes de que se guardaran. */
+const FOTO_VER = 1, FOTO_MAX = 14 * 864e5;
+let SOLO_FOTO = false, FOTO_BASE = null, FOTO_USUARIO = null, FOTO_FRESCA = 0, FOTO_GUARDADA = -1;
+const CAMBIOS_FOTO = new Map();
+function fotoDB() {
+  return new Promise((ok, no) => {
+    if (!window.indexedDB) return no(new Error('sin IndexedDB'));
+    const r = indexedDB.open('recover-crm', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('foto'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('bloqueada'));
+  });
+}
+const conTope = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(() => ok(null), ms))]);   // si el navegador se cuelga leyendo, se sigue sin la copia
+async function leerFoto() {
+  try {
+    return await conTope((async () => {
+      const d = await fotoDB();
+      const f = await new Promise((ok, no) => { const q = d.transaction('foto').objectStore('foto').get('datos'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+      d.close();
+      if (!f) return null;
+      if (f.v !== FOTO_VER || f.url !== CFG.url || !f.usuario || !(Date.now() - f.fresca < FOTO_MAX) || !(f.empresas && f.empresas.length)) { borrarFoto(); return null; }
+      return f;
+    })(), 2500);
+  } catch (_) { return null; }
+}
+async function guardarFoto() {
+  if (!db || !FOTO_USUARIO || !FOTO_FRESCA || !seed || !(seed.empresas && seed.empresas.length) || FOTO_GUARDADA === DATOS_VER) return;
+  const ver = DATOS_VER;
+  // S y VISTO juntos: lo que no se subió sigue figurando como pendiente al abrir de nuevo (así no se pierde ni se duplica)
+  const f = { v: FOTO_VER, url: CFG.url, usuario: FOTO_USUARIO, fresca: FOTO_FRESCA, guardada: Date.now(), empresas: seed.empresas,
+    tareas: S.tareas, mensajes: S.mensajes, cotizaciones: S.cotizaciones, ventas: S.ventas, config: S.config, claudio: S.claudio, sinAsignar: S.sinAsignar,
+    visto: { tareas: [...VISTO.tareas], mensajes: [...VISTO.mensajes], cotizaciones: [...VISTO.cotizaciones], ventas: [...VISTO.ventas], tc: VISTO.tc } };
+  try {
+    const d = await fotoDB();
+    await new Promise((ok, no) => { const tx = d.transaction('foto', 'readwrite'); tx.objectStore('foto').put(f, 'datos'); tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
+    d.close(); FOTO_GUARDADA = ver;
+  } catch (e) { console.warn('copia en el celular', e); }
+}
+let fotoT = null;
+function guardarFotoLuego() { clearTimeout(fotoT); fotoT = setTimeout(() => (window.requestIdleCallback || setTimeout)(guardarFoto, { timeout: 4000 }), 3000); }
+function borrarFoto() {
+  FOTO_GUARDADA = -1; clearTimeout(fotoT);
+  try { const r = indexedDB.deleteDatabase('recover-crm'); return conTope(new Promise(ok => { r.onsuccess = r.onerror = r.onblocked = () => ok(); }), 1500); } catch (_) { return Promise.resolve(); }
+}
+function usarFoto(f) {
+  seed = { empresas: f.empresas, mensajes: [], tareas: [], etapas: [], informe: 'Copia guardada en este dispositivo.' };
+  let loc = {}; try { loc = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  S = { patch: {}, nuevas: [], auditoria: [], filtros: loc.filtros || {}, segmentos: loc.segmentos || [], claudio: f.claudio || { nombre: 'Gabopro max', res: {}, prio: {}, enBase: true }, sinAsignar: f.sinAsignar || null,
+    tareas: f.tareas || [], mensajes: f.mensajes || [], cotizaciones: f.cotizaciones || [], ventas: f.ventas || [], config: f.config || { tc: null, auto: {} } };
+  for (const t of Object.keys(COLS)) VISTO[t] = new Map((f.visto && f.visto[t]) || []);
+  VISTO.tc = f.visto ? f.visto.tc : undefined;
+  FOTO_USUARIO = f.usuario; FOTO_FRESCA = f.fresca; FOTO_GUARDADA = DATOS_VER;
+}
+// cómo estaba la copia al abrirla: para saber qué tocaste vos mientras llegaban los datos frescos
+function capturarFotoBase() {
+  FOTO_BASE = { ids: Object.fromEntries(Object.keys(COLS).map(t => [t, new Set(S[t].map(o => String(o.id)))])), empresas: new Set(seed.empresas.map(e => e.id)),
+    sinAsignar: new Set((S.sinAsignar || []).map(x => x.id)), claudio: JSON.stringify({ res: (S.claudio && S.claudio.res) || {}, prio: (S.claudio && S.claudio.prio) || {} }), config: JSON.stringify(S.config || {}) };
+}
+// Llegaron los datos frescos estando en la copia: se arman de cero y encima va todo lo que hiciste mientras tanto.
+function aplicarFresco(d) {
+  const viejo = S, empViejas = seed.empresas, base = FOTO_BASE;
+  guardarPendientes();   // tareas, notas, ventas… sin subir (y fichas sin señal) quedan anotadas para ponerlas encima
+  // lo que se creó directo en la base mientras se veía la copia (mails asignados, mensajes enviados): no está en la copia y puede no estar en lo fresco
+  const extras = Object.fromEntries(Object.keys(COLS).map(t => [t, base ? viejo[t].filter(o => typeof o.id === 'number' && !base.ids[t].has(String(o.id))) : []]));
+  const empNuevas = base ? empViejas.filter(e => !base.empresas.has(e.id)) : [];
+  armarDesdeBase(d);
+  for (const t of Object.keys(COLS)) for (const o of extras[t]) if (!S[t].some(x => x.id === o.id)) { S[t].push(o); VISTO[t].set(String(o.id), JSON.stringify(aFila(t, o))); }
+  const ids = new Set(seed.empresas.map(e => e.id));
+  for (const e of empNuevas) if (!ids.has(e.id)) seed.empresas.push(e);
+  for (const [id, cambios] of CAMBIOS_FOTO) { const e = seed.empresas.find(x => x.id === id); if (e) Object.assign(e, cambios); }
+  const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (base && viejo.sinAsignar && S.sinAsignar) { const quedan = new Set(viejo.sinAsignar.map(x => x.id)); S.sinAsignar = S.sinAsignar.filter(x => !base.sinAsignar.has(x.id) || quedan.has(x.id)); }   // asignados o descartados acá
+  if (base) {
+    const bc = JSON.parse(base.claudio), tocadas = new Set();   // avisos de Claudio que resolviste o cambiaste de prioridad
+    for (const parte of ['res', 'prio']) { const ahoraP = (viejo.claudio && viejo.claudio[parte]) || {}, antes = bc[parte] || {};
+      for (const k of new Set([...Object.keys(ahoraP), ...Object.keys(antes)])) if (!igual(ahoraP[k], antes[k])) { tocadas.add(k); if (ahoraP[k] === undefined) delete S.claudio[parte][k]; else S.claudio[parte][k] = ahoraP[k]; } }
+    if (tocadas.size && S.claudio.enBase) {   // se vuelven a anotar en la base: si fue sin señal, la primera vez no llegó
+      const filas = [...tocadas].map(k => { const r = S.claudio.res[k], p = S.claudio.prio[k]; return { clave: k, estado: r ? r.est : null, hasta: r && r.hasta ? r.hasta : null, prio: p === undefined ? null : p, actualizado: new Date().toISOString() }; });
+      db.from('claudio_estado').upsert(filas).then(({ error }) => error && avisarNoGuardo(error));
+    }
+    const bcfg = JSON.parse(base.config);   // interruptores de Claudio y tipo de cambio que cambiaste
+    if (!igual(viejo.config.tc, bcfg.tc)) S.config.tc = viejo.config.tc;
+    for (const [k, v] of Object.entries(viejo.config.auto || {})) if (!igual(v, (bcfg.auto || {})[k])) S.config.auto[k] = v;
+  }
+  S.filtros = viejo.filtros; S.segmentos = viejo.segmentos; S.auditoria = viejo.auditoria; if ('pushOk' in viejo) S.pushOk = viejo.pushOk;
+  CAMBIOS_FOTO.clear(); FOTO_BASE = null; SOLO_FOTO = false;
+  const recuperados = restaurarPendientes();
+  armar();
+  return recuperados;
 }
 // abrir la app sin señal: antes mostraba la pantalla de ingreso con "No pude leer la base… ¿Tu mail está en permitidos?" (parecía que te habían sacado)
 function pantallaSinRed() {
@@ -352,6 +458,7 @@ function cambiar(id, cambios, detalle) {
   const e = POR_ID.get(id); if (!e) return;
   if (db) {
     Object.assign(seed.empresas.find(x => x.id === id), cambios);
+    if (SOLO_FOTO) CAMBIOS_FOTO.set(id, { ...(CAMBIOS_FOTO.get(id) || {}), ...cambios });   // va encima de los datos frescos cuando lleguen
     const guardarFila = fila => db.from('empresas').update(fila).eq('id', id).then(({ error }) => { if (!error) return; if (esSinRed(error.message)) { PEND_EMP.set(id, { ...(PEND_EMP.get(id) || {}), ...fila }); guardarPendientes(); } avisarNoGuardo(error); });
     const fila = { ...cambios, actualizado: new Date().toISOString() };
     if (cambios.campos) {   // 'campos' lo escribe también el webhook (IDs de Meta): se mezcla con lo que hay en la base para no borrarlo
@@ -359,6 +466,7 @@ function cambiar(id, cambios, detalle) {
         if (error) return toast('No se guardó (no pude leer los datos actuales): ' + error.message + '. Probá de nuevo.');
         const mezcla = { ...((data && data.campos) || {}), ...cambios.campos };
         const local = seed.empresas.find(x => x.id === id); if (local) { local.campos = mezcla; armar(); }
+        if (CAMBIOS_FOTO.has(id)) CAMBIOS_FOTO.set(id, { ...CAMBIOS_FOTO.get(id), campos: mezcla });
         guardarFila({ ...fila, campos: mezcla });
       }, () => guardarFila(fila));
     } else guardarFila(fila);
@@ -1005,7 +1113,7 @@ function vMas(app) {
   }
   app.append(h('h2', {}, 'Informe de migración'), h('div', { class: 'card' }, h('pre', {}, seed.informe)));
   app.append(h('h2', {}, 'Registro de actividad'), h('div', { class: 'card' }, S.auditoria.length ? S.auditoria.slice(-25).reverse().map(a => h('div', {}, h('small', {}, a.cuando + ' · ' + a.accion + ' #' + a.id + ' · ' + a.cambios.join(', ')))) : h('small', {}, 'Todavía no hiciste cambios.')));
-  if (db) return app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Conectado a la base (Supabase): lo que cambiás se ve en la PC y en el celular.'), h('button', { class: 'sec', onclick: async () => { if (!confirm('¿Cerrar sesión en este dispositivo? Vas a tener que volver a entrar con tu mail.')) return; await db.auth.signOut(); location.reload(); } }, ico('logout', 18), ' Cerrar sesión')));
+  if (db) return app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Conectado a la base (Supabase): lo que cambiás se ve en la PC y en el celular.'), h('p', {}, h('small', {}, 'Este dispositivo guarda una copia de los datos para abrir al instante y verlos sin señal. Se borra al cerrar sesión.')), h('button', { class: 'sec', onclick: async () => { if (!confirm('¿Cerrar sesión en este dispositivo? Vas a tener que volver a entrar con tu mail.')) return; SOLO_FOTO = false; FOTO_USUARIO = null; await borrarFoto(); await db.auth.signOut(); location.reload(); } }, ico('logout', 18), ' Cerrar sesión')));
   app.append(h('h2', {}, 'Datos'), h('div', { class: 'card' }, h('p', {}, 'Modo local: tus cambios se guardan solo en este navegador. Para usarlo desde el celular y con ayudante hay que conectar la base (Supabase).'),
     h('button', { class: 'bad', onclick: () => { if (confirm('Esto borra TUS cambios locales y vuelve a los datos migrados. ¿Seguro?')) { localStorage.removeItem(KEY); location.reload(); } } }, 'Borrar mis cambios locales')));
 }
@@ -1031,7 +1139,7 @@ async function traerDesde(tabla, cols, desdeId) {
   for (let d = 0; ; d += 1000) { const { data, error } = await db.from(tabla).select(cols).gt('id', desdeId).order('id').range(d, d + 999); if (error) throw new Error(tabla + ': ' + error.message); out.push(...data); if (data.length < 1000) return out; }
 }
 async function refrescarMensajes(completo) {
-  if (!db) return;
+  if (!db || SOLO_FOTO) return;   // con la copia del celular en pantalla, lo fresco llega todo junto (aplicarFresco)
   if (completo === true) PEDIR_COMPLETO = true;
   if (refrescando) { repetir = true; return; }
   refrescando = true;
@@ -1144,6 +1252,91 @@ async function tokenSesion() {            // token de la sesión actual; si venc
   if (!data || !data.session) throw new Error('Tu sesión venció. Recargá la página e iniciá sesión de nuevo.');
   return data.session.access_token;
 }
+let rutasListas = false, tiempoRealListo = false, FOTO_SIN_SENAL = false, cargandoFresco = false, recuperadosFoto = 0, reintentoFoto = null;
+function empezarRutas() { if (!rutasListas) { rutasListas = true; window.addEventListener('hashchange', ruta); } ruta(); }
+const fechaDeMs = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+// abrir con la copia del celular: se ve al instante; lo fresco llega en cargarFresco
+function mostrarFoto(f) {
+  usarFoto(f);
+  recuperadosFoto = restaurarPendientes(); pendientesListos = true;   // lo que quedó sin subir la vez pasada (ya figura en la copia: no se duplica)
+  SOLO_FOTO = true; capturarFotoBase();
+  armar();
+  $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas';
+  empezarRutas();
+  setTimeout(() => { if (SOLO_FOTO && !FOTO_SIN_SENAL) avisoFoto('actualizando'); }, 1500);   // solo si tarda: con buena señal ni se ve
+}
+// aviso arriba: "Actualizando…" (chico) o "Sin señal · lo guardado de hoy 21:40" con Reintentar
+function avisoFoto(estado) {
+  const viejo = document.getElementById('aviso-foto'); if (viejo) viejo.remove();
+  if (!estado) return;
+  const el = estado === 'actualizando'
+    ? h('div', { id: 'aviso-foto', class: 'chico', role: 'status', 'aria-live': 'polite' }, h('span', { class: 'sp' }, 'Actualizando los datos…'))
+    : h('div', { id: 'aviso-foto', class: 'sin-senal', role: 'status', 'aria-live': 'polite' }, ico('clock', 18),
+      h('span', { class: 'sp' }, h('b', {}, 'Sin señal'), ': ves los datos de ' + cuandoLargo(fechaDeMs(FOTO_FRESCA)) + '.', h('small', {}, 'Lo que cambies queda acá y se sube solo.')),
+      h('span', { class: 'botones' }, h('button', { type: 'button', onclick: ev => { ev.currentTarget.textContent = 'Probando…'; reintentarFoto(); } }, 'Reintentar'),
+        h('button', { type: 'button', class: 'sec cerrar', 'aria-label': 'Cerrar aviso', onclick: () => avisoFoto(null) }, '×')));
+  document.body.append(el);
+}
+// sin señal con la copia en pantalla: se sigue usando y se reintenta solo (al volver la señal, al volver a la app y cada 20 s)
+function sinSenalConFoto() {
+  FOTO_SIN_SENAL = true; avisoFoto('sin-senal');
+  if (reintentoFoto) return;
+  reintentoFoto = setInterval(() => { if (!SOLO_FOTO) { clearInterval(reintentoFoto); return; } if (!document.hidden) reintentarFoto(); }, 20000);
+  window.addEventListener('online', () => reintentarFoto());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reintentarFoto(); });
+}
+let reintentandoFoto = false;
+async function reintentarFoto() {
+  if (!SOLO_FOTO || reintentandoFoto || cargandoFresco) return;
+  reintentandoFoto = true;
+  try {
+    const r = await db.auth.getSession().catch(error => ({ data: {}, error }));
+    const s = r.data && r.data.session;
+    if (!s) {
+      if (esSinRed(r.error && r.error.message)) { if (FOTO_SIN_SENAL) avisoFoto('sin-senal'); return; }   // sigue sin señal
+      SOLO_FOTO = false; FOTO_USUARIO = null; await borrarFoto(); return location.reload();
+    }
+    if (s.user.id !== FOTO_USUARIO) { SOLO_FOTO = false; FOTO_USUARIO = null; await borrarFoto(); return location.reload(); }   // (sin usuario: al salir no se vuelve a guardar)
+    await cargarFresco(s);
+  } finally { reintentandoFoto = false; }
+}
+// los datos frescos de la base: si había copia en pantalla, la reemplazan sin perder lo que tocaste; si no, arranque normal
+async function cargarFresco(session) {
+  if (cargandoFresco) return; cargandoFresco = true;
+  try {
+    let d;
+    try { d = await traerDeBase(); }
+    catch (e) {
+      if (esSinRed(e.message)) return SOLO_FOTO ? sinSenalConFoto() : pantallaSinRed();
+      const conFoto = SOLO_FOTO; SOLO_FOTO = false; FOTO_USUARIO = conFoto ? null : FOTO_USUARIO;
+      await borrarFoto();
+      if (conFoto) return location.reload();   // la base no deja leer: la copia se borra y se abre de cero (ahí se ve el motivo)
+      return pantallaLogin('No pude leer la base (' + e.message + '). ¿Tu mail está en la tabla "permitidos"?');
+    }
+    if (!d.empresas.length) { const conFoto = SOLO_FOTO; SOLO_FOTO = false; FOTO_USUARIO = null; await borrarFoto(); if (conFoto) return location.reload(); return pantallaLogin('Entraste como ' + session.user.email + ' pero no veo datos: o ese mail no está autorizado, o falta cargar db/datos/*.sql.'); }
+    let recuperados;
+    if (SOLO_FOTO) {
+      const habia = recuperadosFoto; recuperadosFoto = 0;
+      const n = aplicarFresco(d);
+      avisoFoto(null);
+      if (FOTO_SIN_SENAL) { FOTO_SIN_SENAL = false; toast('Volvió la señal: datos al día'); }
+      if (escribiendo()) { hayNuevoSinPintar = true; avisoNuevos([]); }   // no te piso lo que estás escribiendo: aviso con Actualizar
+      else { const y = window.scrollY; ruta(); window.scrollTo(0, y); }
+      recuperados = habia;
+      if (n) setTimeout(reintentarPendientes, 300);
+    } else {
+      armarDesdeBase(d);
+      recuperados = restaurarPendientes(); pendientesListos = true;
+      armar();
+      empezarRutas();
+      if (recuperados) setTimeout(reintentarPendientes, 800);
+    }
+    if (recuperados) setTimeout(() => toast(recuperados === 1 ? 'Había 1 cambio sin guardar de la última vez: se está guardando.' : 'Había ' + recuperados + ' cambios sin guardar de la última vez: se están guardando.'), 800);
+    $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · ' + session.user.email;
+    if (!tiempoRealListo) { tiempoRealListo = true; activarTiempoReal(); if (window.Notification && Notification.permission === 'granted') suscribirPush(false); }
+    guardarFotoLuego();
+  } finally { cargandoFresco = false; }
+}
 (async function () {
   // esperar a que se ejecuten TODOS los scripts (ui.js, secciones.js, …): si la sesión ya estaba en memoria, el arranque se adelantaba y fallaba con "esqueleto is not defined"
   if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
@@ -1153,21 +1346,29 @@ async function tokenSesion() {            // token de la sesión actual; si venc
   }
   if (CFG.url && CFG.key && window.supabase) {
     db = window.supabase.createClient(CFG.url, CFG.key);
-    const { data: { session } } = await db.auth.getSession();
-    if (!session) return pantallaLogin();
-    try { await cargarDesdeBase(); }
-    catch (e) { if (esSinRed(e.message)) return pantallaSinRed(); return pantallaLogin('No pude leer la base (' + e.message + '). ¿Tu mail está en la tabla "permitidos"?'); }
-    if (!seed.empresas.length) return pantallaLogin('Entraste como ' + session.user.email + ' pero no veo datos: o ese mail no está autorizado, o falta cargar db/datos/*.sql.');
-    const recuperados = restaurarPendientes(); pendientesListos = true;
-    armar();
-    if (recuperados) setTimeout(() => { toast(recuperados === 1 ? 'Había 1 cambio sin guardar de la última vez: se está guardando.' : 'Había ' + recuperados + ' cambios sin guardar de la última vez: se están guardando.'); reintentarPendientes(); }, 800);
-    $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · ' + session.user.email;
-  } else {
-    try { seed = await (await fetch('data/seed.json')).json(); }
-    catch (e) { $('#app').textContent = 'No pude cargar data/seed.json. Corré build_seed.py (ver LEEME).'; return; }
-    cargarLocal(); armar();
-    $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · modo local';
+    // la sesión (puede tener que renovarse por la red) y la copia del celular, a la vez: la copia se ve sin esperar a la red
+    const sesion = db.auth.getSession().then(r => ({ session: r.data && r.data.session, error: r.error }), error => ({ session: null, error }));
+    let foto = await leerFoto();
+    if (foto) {   // de quién es la sesión: casi siempre se sabe al instante (sin red); si tarda (hay que renovarla) se muestra igual
+      const s0 = await conTope(sesion, 300);
+      if (s0 && !(s0.session ? s0.session.user.id === foto.usuario : esSinRed(s0.error && s0.error.message))) { await borrarFoto(); foto = null; }   // otro usuario o sin sesión: la copia no se muestra
+    }
+    if (foto) mostrarFoto(foto);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarFoto(); });   // al salir de la app queda la copia al día
+    window.addEventListener('pagehide', () => guardarFoto());
+    const { session, error } = await sesion;
+    if (!session) {
+      if (foto && esSinRed(error && error.message)) return sinSenalConFoto();   // la sesión vencida se renueva por la red: mientras, lo guardado
+      if (foto) { SOLO_FOTO = false; FOTO_USUARIO = null; await borrarFoto(); return location.reload(); }   // sin sesión: se borra la copia y se abre de cero (no queda nada en pantalla)
+      return pantallaLogin();
+    }
+    if (foto && foto.usuario !== session.user.id) { SOLO_FOTO = false; FOTO_USUARIO = null; await borrarFoto(); return location.reload(); }   // copia de otro usuario: no se muestra
+    FOTO_USUARIO = session.user.id;
+    return cargarFresco(session);
   }
-  window.addEventListener('hashchange', ruta); ruta();
-  if (db) { activarTiempoReal(); if (window.Notification && Notification.permission === 'granted') suscribirPush(false); }
+  try { seed = await (await fetch('data/seed.json')).json(); }
+  catch (e) { $('#app').textContent = 'No pude cargar data/seed.json. Corré build_seed.py (ver LEEME).'; return; }
+  cargarLocal(); armar();
+  $('#sub').textContent = EMP.length.toLocaleString('es-UY') + ' empresas · modo local';
+  empezarRutas();
 })();
