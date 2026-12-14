@@ -44,7 +44,7 @@
   if (!quieto) window.addEventListener('hashchange', () => {
     const app = document.getElementById('app'); if (!app) return;
     app.classList.remove('entra'); void app.offsetWidth; app.classList.add('entra');
-    clearTimeout(app._entra); app._entra = setTimeout(() => app.classList.remove('entra'), 700);
+    clearTimeout(app._entra); app._entra = setTimeout(() => app.classList.remove('entra'), 400);   // la animación dura ~0,27 s
   });
 })();
 

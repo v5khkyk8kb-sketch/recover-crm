@@ -57,11 +57,11 @@ a.kpi:active{transform:scale(.97)}
 }
 #menu-items a:active{transform:translateX(3px) scale(.98)}
 /* cuando se abre el menú en el celular, los ítems entran en cascada */
-#lateral.abierto #menu-items a{animation:entrarIzq .35s var(--ease) both}
-#lateral.abierto #menu-items div:nth-child(2) a{animation-delay:.03s}#lateral.abierto #menu-items div:nth-child(3) a{animation-delay:.06s}
-#lateral.abierto #menu-items div:nth-child(4) a{animation-delay:.09s}#lateral.abierto #menu-items div:nth-child(5) a{animation-delay:.12s}
-#lateral.abierto #menu-items div:nth-child(6) a{animation-delay:.15s}
-@keyframes entrarIzq{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+#lateral.abierto #menu-items a{animation:entrarIzq .24s var(--ease) both}   /* 14/12: más corta (antes .35 s + hasta .15 s) */
+#lateral.abierto #menu-items div:nth-child(2) a{animation-delay:.02s}#lateral.abierto #menu-items div:nth-child(3) a{animation-delay:.04s}
+#lateral.abierto #menu-items div:nth-child(4) a{animation-delay:.06s}#lateral.abierto #menu-items div:nth-child(5) a{animation-delay:.07s}
+#lateral.abierto #menu-items div:nth-child(6) a{animation-delay:.08s}
+@keyframes entrarIzq{from{opacity:.2;transform:translateX(-10px)}to{opacity:1;transform:none}}
 
 /* ---------- barra de abajo (celular) ---------- */
 #tabs a{transition:color .2s,transform .2s var(--ease);-webkit-tap-highlight-color:transparent;overflow:hidden;position:relative}
@@ -69,11 +69,13 @@ a.kpi:active{transform:scale(.97)}
 #tabs a.on .ico{transform:translateY(-2px) scale(1.12);filter:drop-shadow(0 0 8px var(--brand))}
 #tabs a:active{transform:scale(.92)}
 
-/* ---------- cambio de pantalla suave ---------- */
-#app.entra > *{animation:subir .32s var(--ease) both}
-#app.entra > *:nth-child(2){animation-delay:.03s}#app.entra > *:nth-child(3){animation-delay:.06s}#app.entra > *:nth-child(4){animation-delay:.09s}
-#app.entra > *:nth-child(5){animation-delay:.12s}#app.entra > *:nth-child(n+6){animation-delay:.15s}
-@keyframes subir{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* ---------- cambio de pantalla suave ----------
+   14/12: más corto (antes 0,32 s + hasta 0,15 s de escalonado: lo último terminaba a los ~0,47 s) y sin arrancar invisible, así
+   el contenido se lee desde el primer cuadro. Mismo efecto de subir; termina a los ~0,27 s. */
+#app.entra > *{animation:subir .2s var(--ease) both}
+#app.entra > *:nth-child(2){animation-delay:.02s}#app.entra > *:nth-child(3){animation-delay:.04s}#app.entra > *:nth-child(4){animation-delay:.05s}
+#app.entra > *:nth-child(5){animation-delay:.06s}#app.entra > *:nth-child(n+6){animation-delay:.07s}
+@keyframes subir{from{opacity:.3;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 /* ---------- desplegables (embudo, etc.) ---------- */
 details>summary{transition:background .2s}
