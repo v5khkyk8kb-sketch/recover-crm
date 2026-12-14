@@ -42,9 +42,8 @@ function resolverHilo(id, siguiente) {
   const hl = hilos().find(x => x.e.id === id); if (!hl) return;
   if (hl.ultDir !== 'in') return toast('Esta conversación no espera respuesta');
   const l = listaHilos.actual || [], i = l.findIndex(x => x.e.id === id), prox = siguiente && (l.slice(i + 1).find(x => x.ultDir === 'in') || null);
-  resolver(claveHilo(id, hl.ult), 'hecho');
-  avisos().filter(a => a.emp === id && a.key.startsWith('resp:')).forEach(a => resolver(a.key, 'hecho'));   // y su aviso de "respondió" en Claudio (nunca el de Falta pago ni un seguimiento)
-  toast('Marcada como resuelta');
+  const claves = [claveHilo(id, hl.ult), ...avisos().filter(a => a.emp === id && a.key.startsWith('resp:')).map(a => a.key)];   // y su aviso de "respondió" en Claudio (nunca el de Falta pago ni un seguimiento)
+  resolverConDeshacer(claves, 'hecho', null, 'Marcada como resuelta', () => { location.hash = '#/hilo/' + id; });   // Deshacer: vuelve a esa conversación
   location.hash = prox ? '#/hilo/' + prox.e.id : '#/bandeja';
   if (!prox) ruta();
 }
@@ -174,6 +173,18 @@ function cerrarAvisoTrasEnviar(e, key) {
   trasEnviar(e, key);
 }
 function resolver(key, est, extra) { RES_VER++; CL().res[key] = { est, fecha: ahora(), ...extra }; claudioGuardar(key); }
+// con Deshacer (14/12): en el celular un toque sin querer sacaba el aviso sin vuelta atrás. Guarda cómo estaban y, si tocás
+// Deshacer (8 s), los deja igual que antes (también en la base) y vuelve a dibujar.
+function resolverConDeshacer(claves, est, extra, texto, alDeshacer) {
+  const antes = claves.map(k => [k, CL().res[k]]);
+  claves.forEach(k => resolver(k, est, extra));
+  toastDeshacer(texto, () => {
+    RES_VER++;
+    for (const [k, v] of antes) { if (v === undefined) delete CL().res[k]; else CL().res[k] = v; claudioGuardar(k); }
+    if (alDeshacer) alDeshacer();
+    ruta();
+  });
+}
 
 /* ---------- borradores de Claudio: solo datos confirmados, sin precios ni descuentos en el primer contacto ---------- */
 function borrador(a) {
@@ -639,8 +650,11 @@ function tarjetaAviso(a) {
     h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, a.razon)), a.texto && a.tipo !== 'Seguimiento' && a.tipo !== 'Cerrar' && !(a.razon || '').includes(a.texto.slice(0, 60)) && h('small', { class: 'cita' }, '“' + a.texto.slice(0, 160) + '”'),
     e && !blq && (ta._etiqueta = 'Borrador de ' + CL().nombre + ' (editalo):', bloqueEnvio(e, ta, a.canal, a.key, ia)),
     blq && h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || ''))),
-    h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => { resolver(a.key, 'hecho'); if (a.tarea) { a.tarea.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
-      h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 1) }); toast('Vuelve mañana'); ruta(); } }, 'Mañana'), prio,
+    h('div', { class: 'mas-fila' }, h('button', { class: 'sec', onclick: () => {
+        const t = a.tarea, estaba = t && t.hecha;
+        resolverConDeshacer([a.key], 'hecho', null, 'Resuelto', () => { if (t && !estaba) { t.hecha = false; t.hecha_en = null; guardar(); } });
+        if (t) { t.hecha = true; guardar(); } ruta(); } }, 'Resuelto'),
+      h('button', { class: 'sec', onclick: () => { resolverConDeshacer([a.key], 'pospuesto', { hasta: sumar(hoy(), 1) }, 'Vuelve mañana'); ruta(); } }, 'Mañana'), prio,
       a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { resolver(a.key, 'pospuesto', { hasta: sumar(hoy(), 60) }); nota(e.id, 'nota', 'interno', 'Seguimiento pausado 60 días (sin respuesta).'); toast('Pausado 60 días'); ruta(); } }, 'Pausar 60 días'),
       a.tipo === 'Cerrar' && e && h('button', { class: 'sec', onclick: () => { moverEtapa(e, 'Perdido'); if ((POR_ID.get(e.id) || e).etapa === 'Perdido') { resolver(a.key, 'hecho'); ruta(); } } }, 'Pasar a Perdido'),
       e && h('a', { class: 'btn sec', href: '#/rama/' + e.id }, 'Rama')));
