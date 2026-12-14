@@ -155,18 +155,26 @@ function sincronizar() {
     guardarPendientes();   // lo que no llegó queda guardado en el celular (y si llegó todo, se borra)
   });
 }
-// primera página con el total; el resto de las páginas en paralelo (antes iban una tras otra: ~2 s con 5.000+ empresas)
+// Todas las páginas a la vez (14/12, v85): este navegador recuerda cuántas filas tenía cada tabla la última vez (solo el número)
+// y pide todas esas páginas juntas. Antes esperaba la 1.ª página para saber el total y recién ahí pedía las otras: una vuelta
+// más a la base en cada apertura (~0,5 s con 5.400 empresas). Si la tabla creció, se piden las que faltan; si se achicó, las de
+// más vuelven vacías.
+const FILAS_KEY = 'recover-filas';
+let FILAS = {}; try { FILAS = JSON.parse(localStorage.getItem(FILAS_KEY) || '{}') || {}; } catch (_) {}
 async function traerTodo(tabla, cols = '*', orden = 'id') {
-  const pagina = d => db.from(tabla).select(cols, d === 0 ? { count: 'exact' } : undefined).order(orden).range(d, d + 999);
-  const primera = await pagina(0);
-  if (primera.error) throw new Error(tabla + ': ' + primera.error.message);
-  const out = [...primera.data], total = primera.count;
-  if (primera.data.length < 1000) return out;
-  if (total == null) {   // sin total: como antes, de a una
-    for (let d = 1000; ; d += 1000) { const { data, error } = await pagina(d); if (error) throw new Error(tabla + ': ' + error.message); out.push(...data); if (data.length < 1000) return out; }
+  const pagina = (d, contar) => db.from(tabla).select(cols, contar ? { count: 'exact' } : undefined).order(orden).range(d, d + 999);
+  const vacia = r => r.error && /PGRST103|416|range/i.test((r.error.code || '') + ' ' + (r.error.message || ''));   // página más allá del final
+  const juntar = (out, lista) => { for (const r of lista) { if (vacia(r)) continue; if (r.error) throw new Error(tabla + ': ' + r.error.message); out.push(...(r.data || [])); } };
+  const antes = Math.max(1, Math.ceil((+FILAS[tabla] || 0) / 1000));
+  const res = await Promise.all(Array.from({ length: antes }, (_, i) => pagina(i * 1000, i === 0)));
+  if (res[0].error) throw new Error(tabla + ': ' + res[0].error.message);
+  const out = [], total = res[0].count; juntar(out, res);
+  let d = antes * 1000;
+  if (total != null && total > d) juntar(out, await Promise.all(Array.from({ length: Math.ceil((total - d) / 1000) }, (_, i) => pagina(d + i * 1000))));   // creció desde la última vez
+  else if (total == null && (res[res.length - 1].data || []).length === 1000) {   // sin total: de a una hasta la última
+    for (; ; d += 1000) { const r = await pagina(d); juntar(out, [r]); if (vacia(r) || (r.data || []).length < 1000) break; }
   }
-  const resto = await Promise.all(Array.from({ length: Math.ceil(total / 1000) - 1 }, (_, i) => pagina((i + 1) * 1000)));
-  for (const r of resto) { if (r.error) throw new Error(tabla + ': ' + r.error.message); out.push(...r.data); }
+  try { FILAS[tabla] = total ?? out.length; localStorage.setItem(FILAS_KEY, JSON.stringify(FILAS)); } catch (_) {}
   const vistos = new Set(); return out.filter(x => { const k = x[orden]; if (k == null) return true; if (vistos.has(k)) return false; vistos.add(k); return true; });   // por si entró una fila entre páginas
 }
 const sinNulos = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== false && !(Array.isArray(v) && !v.length)));

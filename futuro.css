@@ -40,8 +40,10 @@ body{line-height:1.55}
 /* encabezado */
 header{background:linear-gradient(180deg,rgba(5,10,24,.92),rgba(5,10,24,.7));-webkit-backdrop-filter:blur(16px) saturate(150%);backdrop-filter:blur(16px) saturate(150%);border-bottom:1px solid var(--border);position:sticky}
 :root[data-theme=light] header{background:linear-gradient(180deg,rgba(11,42,85,.94),rgba(11,42,85,.82))}
-header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--brand),var(--acento),var(--acento-2),transparent);background-size:200% 100%;animation:flujo 7s linear infinite;opacity:.9}
-@keyframes flujo{to{background-position:-200% 0}}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,var(--brand),var(--acento),var(--acento-2),transparent);opacity:.9;pointer-events:none}
+/* la línea que corre (14/12): se mueve con transform, que la placa de video corre sola sin redibujar nada. Antes animaba background-position:
+   el celular redibujaba el encabezado (y su desenfoque) en cada cuadro, todo el tiempo. Sin overflow:clip (iPhone viejo) queda quieta. */
+@supports (overflow:clip){header{overflow-x:clip}header::after{left:-200%;right:auto;width:400%;background-size:50% 100%;animation:flujo 7s linear infinite;will-change:transform}@keyframes flujo{to{transform:translateX(50%)}}}
 #logo{filter:drop-shadow(0 0 8px rgba(25,227,255,.45))}
 #tit{font-family:var(--mono);text-transform:uppercase;letter-spacing:.2em;font-size:12px;color:var(--brand);opacity:1}
 header button:hover{background:rgba(25,227,255,.14);box-shadow:0 0 14px rgba(25,227,255,.3)}
@@ -63,8 +65,10 @@ header button:hover{background:rgba(25,227,255,.14);box-shadow:0 0 14px rgba(25,
 :root[data-theme=light] #tabs{background:rgba(255,255,255,.85)}
 #tabs a.on{color:var(--brand);text-shadow:0 0 10px var(--brand)}#tabs a.on::before{background:var(--brand);box-shadow:0 0 12px var(--brand);height:2px;width:34px}
 
-/* superficies de cristal */
-.card,.kpi,.col,.pal,.modal-wa-caja,.burbuja,.mes .dia{-webkit-backdrop-filter:blur(12px) saturate(130%);backdrop-filter:blur(12px) saturate(130%)}
+/* superficies de cristal. 14/12: el desenfoque del fondo queda solo en lo que flota encima de la pantalla (encabezado, barra de abajo,
+   menú, buscador, ventanas). En tarjetas, burbujas del chat y campos se sacó: detrás solo hay el fondo liso (no se notaba) y el
+   celular lo recalculaba para cada tarjeta en cada cuadro al hacer scroll (con un chat de 600 mensajes, 600 desenfoques). */
+.pal,.modal-wa-caja{-webkit-backdrop-filter:blur(12px) saturate(130%);backdrop-filter:blur(12px) saturate(130%)}
 .card{background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.012)),var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);position:relative;transition:border-color var(--t),box-shadow var(--t),transform var(--t)}
 :root[data-theme=light] .card{background:linear-gradient(160deg,rgba(255,255,255,.8),rgba(255,255,255,.5))}
 .card::after{content:"";position:absolute;top:-1px;right:-1px;width:16px;height:16px;border-top:2px solid var(--brand);border-right:2px solid var(--brand);border-top-right-radius:var(--r);opacity:.8;pointer-events:none;filter:drop-shadow(0 0 4px var(--brand))}
@@ -83,14 +87,14 @@ a.item:hover{transform:translateY(-1px)}
 .chip.nc{background:var(--bad-soft);border-color:rgba(255,77,121,.45);color:var(--bad)}.chip.cli{background:var(--ok-soft);border-color:rgba(61,255,163,.45);color:var(--ok)}.chip.gab{background:var(--warn-soft);border-color:rgba(255,194,51,.45);color:var(--warn)}
 .chip.p0{background:var(--bad-soft);border-color:rgba(255,77,121,.5);color:var(--bad);box-shadow:0 0 12px rgba(255,77,121,.25)}.chip.p1{background:var(--warn-soft);border-color:rgba(255,194,51,.5);color:var(--warn)}
 .chip.p2{background:var(--brand-soft);color:var(--brand)}.chip.p3{background:var(--surface-2);border-color:var(--border);color:var(--text-2)}
-.banner{border-radius:var(--r-sm);border:1px solid var(--border);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.banner{border-radius:var(--r-sm);border:1px solid var(--border)}
 .banner.bad{border-color:rgba(255,77,121,.5);box-shadow:0 0 20px rgba(255,77,121,.12)}.banner.warn{border-color:rgba(255,194,51,.5)}.banner.info{background:var(--brand-soft);border-color:rgba(25,227,255,.3)}
 .aviso{border-left-width:3px}.aviso.p0{box-shadow:var(--shadow),-6px 0 22px -10px var(--bad)}.aviso.p1{box-shadow:var(--shadow),-6px 0 22px -10px var(--warn)}
 .venc{border-left-width:3px;box-shadow:var(--shadow),-6px 0 22px -10px var(--bad)}.hoyc{border-left-width:3px}
 .destacado{outline:2px solid var(--brand);box-shadow:0 0 30px rgba(25,227,255,.5)}
 
 /* controles */
-input,select,textarea{background:rgba(3,8,20,.55);border:1px solid var(--border);border-radius:var(--r-sm);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+input,select,textarea{background:rgba(3,8,20,.55);border:1px solid var(--border);border-radius:var(--r-sm)}
 :root[data-theme=light] input,:root[data-theme=light] select,:root[data-theme=light] textarea{background:rgba(255,255,255,.8)}
 input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(25,227,255,.18),0 0 18px rgba(25,227,255,.18);outline:none}
 button,.btn{background:linear-gradient(135deg,var(--brand),#2f8bff 55%,var(--acento));color:#02101a;border:0;border-radius:var(--r-sm);font-weight:800;letter-spacing:.03em;box-shadow:0 0 0 1px rgba(255,255,255,.12) inset,0 6px 22px rgba(25,227,255,.28);position:relative}
@@ -125,7 +129,9 @@ header button,#pie button{box-shadow:none}
 .esq-b{background:linear-gradient(90deg,var(--surface-2),rgba(25,227,255,.16),var(--surface-2));background-size:200% 100%}
 
 /* buscador, toast, modales */
-.pal-velo,#velo,.modal-wa{background:rgba(2,4,12,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.pal-velo,#velo,.modal-wa{background:rgba(2,4,12,.72)}
+/* el velo del menú está siempre en la página (invisible): el desenfoque solo mientras el menú está abierto */
+.pal-velo,#velo.on,.modal-wa{-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}#velo{transition:opacity .2s,-webkit-backdrop-filter .2s,backdrop-filter .2s}
 .pal{background:rgba(8,14,30,.88);border:1px solid rgba(25,227,255,.4);box-shadow:0 0 0 1px rgba(25,227,255,.1),0 30px 80px rgba(0,0,0,.6),0 0 60px rgba(25,227,255,.14);border-radius:14px}
 :root[data-theme=light] .pal{background:rgba(255,255,255,.92)}
 .pal-it{border-radius:var(--r-sm)}.pal-it.on,.pal-it:hover{background:var(--brand-soft);box-shadow:inset 2px 0 0 var(--brand)}

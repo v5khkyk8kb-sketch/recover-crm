@@ -151,7 +151,32 @@ document.addEventListener('keydown', ev => {
   else if (k === 'r' && v === 'hilo') { const ta = document.querySelector('.der textarea:not([disabled])'); if (ta) { ev.preventDefault(); ta.focus(); ta.scrollIntoView({ block: 'center' }); } }
 });
 
-/* app instalable: registra el service worker solo en https o localhost */
+/* app instalable: registra el service worker solo en https o localhost.
+   Versión nueva (14/12, v85): la app abre al instante con la versión guardada y, si hay una nueva, el service worker la baja
+   entera en segundo plano. Cuando queda lista, la app se recarga sola si recién abriste o volviste a ella (menos de 20 s);
+   si no, la próxima vez que vuelvas. Nunca mientras escribís, con un envío en cuenta regresiva o con Claudio resolviendo
+   (escribiendo() en app.js), y lo que no se terminó de guardar queda en el celular antes de recargar (se sube solo al abrir). */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  let controlada = !!navigator.serviceWorker.controller, llegada = Date.now(), versionNueva = false, recargando = false;
+  const aplicarVersion = async () => {
+    if (!versionNueva || recargando || (typeof escribiendo === 'function' && escribiendo())) return;
+    recargando = true;
+    try { await Promise.race([typeof sincronizando !== 'undefined' ? sincronizando : null, new Promise(r => setTimeout(r, 3000))]); } catch (_) {}   // que termine de subir lo que estaba subiendo
+    if (typeof escribiendo === 'function' && escribiendo()) { recargando = false; return; }
+    if (typeof guardarPendientes === 'function') guardarPendientes();
+    location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!controlada) { controlada = true; return; }   // primera instalación: lo que se ve ya es lo último
+    versionNueva = true;
+    if (!document.hidden && Date.now() - llegada < 20000) aplicarVersion();
+  });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(reg => {
+    // app que quedó abierta (compu, celular en segundo plano): al volver, revisa si hay versión nueva; si ya había una lista, la aplica
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      llegada = Date.now();
+      if (versionNueva) aplicarVersion(); else reg.update().catch(() => {});
+    });
+  }).catch(() => {}));
 }
