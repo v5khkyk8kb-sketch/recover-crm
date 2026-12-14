@@ -797,14 +797,24 @@ function vInstagram(app) {
   cargarMetricasIG(zona);
 }
 /* Fase 4: publicaciones y métricas de Instagram desde la Edge Function instagram-metricas (solo lectura). */
+const IG_MEMO = {}, ADS_MEMO = {};   // lo último que llegó de Instagram y de Meta Ads (por período), solo en memoria
 async function cargarMetricasIG(zona) {
   const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(esqueleto(6, 'grilla')); cargarMetricasIG(zona); } }, 'Reintentar'));
   if (!db || !CFG.igUrl) return falla('Las métricas necesitan la base conectada.');
+  const m = IG_MEMO['ig'];   // lo último que llegó (14/12): al volver sale al instante; pasados 5 min se actualiza por detrás
+  if (m) pintarMetricasIG(zona, m.j, falla);
+  if (m && Date.now() - m.t < 5 * 60e3) return;
   try {
     const tokenSes = await tokenSesion();
     const r = await fetch(CFG.igUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: '{}' });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) return falla(r.status === 404 ? 'Todavía no está desplegada la función instagram-metricas.' : (j.error || 'Error ' + r.status));
+    if (!r.ok || !j.ok) { if (m) return; return falla(r.status === 404 ? 'Todavía no está desplegada la función instagram-metricas.' : (j.error || 'Error ' + r.status)); }
+    IG_MEMO['ig'] = { t: Date.now(), j };
+    if (zona.isConnected) pintarMetricasIG(zona, j, falla);
+  } catch (err) { if (!m) falla(err.message || String(err)); }
+}
+function pintarMetricasIG(zona, j, falla) {
+  try {
     const n = x => x == null ? '–' : Number(x).toLocaleString('es-UY');
     const ps = j.posts || [], conIns = j.insights;
     const prom = k => { const v = ps.map(p => p[k]).filter(x => typeof x === 'number'); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
@@ -845,11 +855,20 @@ function vMeta(app) {
 async function cargarAds(zona) {
   const falla = t => zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, t)), h('button', { class: 'sec', type: 'button', onclick: () => { zona.replaceChildren(esqueleto(4)); cargarAds(zona); } }, 'Reintentar'));
   if (!db || !CFG.adsUrl) return falla('Las campañas necesitan la base conectada.');
+  const dias = adsDias, m = ADS_MEMO[dias];   // el período al pedir (si lo cambiás mientras carga, no se mezcla)   // lo último que llegó (14/12): al volver sale al instante; pasados 5 min se actualiza por detrás
+  if (m) pintarAds(zona, m.j, falla);
+  if (m && Date.now() - m.t < 5 * 60e3) return;
   try {
     const tokenSes = await tokenSesion();
-    const r = await fetch(CFG.adsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ dias: adsDias }) });
+    const r = await fetch(CFG.adsUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokenSes, apikey: CFG.key }, body: JSON.stringify({ dias }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) return falla(r.status === 404 ? 'Todavía no está desplegada la función meta-ads-metricas.' : (j.error || 'Error ' + r.status));
+    if (!r.ok || !j.ok) { if (m) return; return falla(r.status === 404 ? 'Todavía no está desplegada la función meta-ads-metricas.' : (j.error || 'Error ' + r.status)); }
+    ADS_MEMO[dias] = { t: Date.now(), j };
+    if (zona.isConnected && dias === adsDias) pintarAds(zona, j, falla);
+  } catch (err) { if (!m) falla(err.message || String(err)); }
+}
+function pintarAds(zona, j, falla) {
+  try {
     const mon = j.cuenta.moneda || '', n = x => x == null ? '–' : Number(x).toLocaleString('es-UY', { maximumFractionDigits: 0 });
     const plata = x => x == null ? '–' : mon + ' ' + Number(x).toLocaleString('es-UY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const t = j.totales, res = t.conversaciones + t.leads;
@@ -1107,8 +1126,17 @@ async function vSombra(app) {
   app.append(h('h2', {}, 'Respuestas automáticas'), h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'Cada 5 minutos mira los mensajes nuevos de WhatsApp, Instagram y Facebook y decide si es una pregunta simple. Con "Respuestas de horarios, dirección y catálogo" prendido (Claudio → Lo que hace solo) esas salen de verdad y te avisa por Telegram; el resto queda acá como "habría respondido" para que juzgues si acierta.')));
   const zona = h('div', {}, esqueleto(5)); app.append(zona);
   if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
+  // lo último que se leyó (14/12): al volver sale al instante y se actualiza por detrás si pasó más de 1 minuto
+  if (SOMBRA_MEMO) pintarSombra(zona, SOMBRA_MEMO.data);
+  if (SOMBRA_MEMO && Date.now() - SOMBRA_MEMO.t < 60e3) return;
   const { data, error } = await db.from('respuestas_sombra').select('*').order('creada', { ascending: false }).limit(100);
+  if (error && SOMBRA_MEMO) return;   // no se pudo actualizar: queda lo último que se vio
   if (error) return zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, /does not exist|schema cache/i.test(error.message) ? 'Todavía no está creada la tabla respuestas_sombra (falta correr db/conexiones/07-sombra.sql).' : error.message)));
+  SOMBRA_MEMO = { t: Date.now(), data };
+  if (zona.isConnected) pintarSombra(zona, data);
+}
+let SOMBRA_MEMO = null;
+function pintarSombra(zona, data) {
   const si = data.filter(r => r.decision === 'responderia'), sol = data.filter(r => r.decision === 'respondio'), no = data.filter(r => r.decision === 'no');
   const motivos = {}; no.forEach(r => { const k = (r.motivo || '').split(':')[0]; motivos[k] = (motivos[k] || 0) + 1; });
   const top = Object.entries(motivos).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => k + ' (' + n + ')').join(' · ');

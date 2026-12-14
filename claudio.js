@@ -194,10 +194,22 @@ const AUTO = [
   ['auto_pagos', 'Recordatorios de pago', 'Ventas en "Falta pago": al día siguiente y 3 días después. Si sigue sin pagar, queda para vos.'],
   ['auto_respuestas', 'Respuestas de horarios, dirección y catálogo', 'Contesta solo esas preguntas por WhatsApp, Instagram y Facebook (el catálogo va en PDF) y te avisa por Telegram. Lo demás te lo deja.']];
 const NOM_ACC = { campana: 'Campaña', recordatorio: 'Recordatorio', seguimiento: 'Seguimiento', pago: 'Cobro', respuesta: 'Respuesta' };
+// Lo último que se leyó (14/12): al volver a Claudio o cuando se redibuja (cada vez que resolvés algo) la tarjeta sale al instante y se
+// actualiza por detrás si pasó más de 1 minuto. Antes mostraba "cargando" y le pedía las dos cosas a la base cada vez.
+let SOLO_MEMO = null;
 async function tarjetaSolo(zona) {
   if (!db) { zona.replaceChildren(); return; }
-  zona.replaceChildren(esqueleto(2));
+  if (SOLO_MEMO) pintarSolo(zona, SOLO_MEMO.cfg, SOLO_MEMO.acc); else zona.replaceChildren(esqueleto(2));
+  if (SOLO_MEMO && Date.now() - SOLO_MEMO.t < 60e3) return;
   const [cfg, acc] = await Promise.all([db.from('config').select('clave,valor').in('clave', AUTO.map(x => x[0])), db.from('auto_acciones').select('clave,tipo,empresa_id,canal,estado,detalle,creada').order('creada', { ascending: false }).limit(60)]);
+  if (acc.error && SOLO_MEMO) return;   // no se pudo actualizar: queda lo último que se vio
+  if (!acc.error && !cfg.error) SOLO_MEMO = { t: Date.now(), cfg, acc };
+  if (!zona.isConnected) return;   // ya te fuiste de la pantalla
+  const abierta = !!zona.querySelector('details[open]');
+  pintarSolo(zona, cfg, acc);
+  if (abierta) { const d = zona.querySelector('details'); if (d) d.open = true; }   // si tenías abierta la lista, sigue abierta
+}
+function pintarSolo(zona, cfg, acc) {
   if (acc.error) {
     const falta = /does not exist|schema cache|relation/i.test(acc.error.message);
     return zona.replaceChildren(h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, falta ? 'Lo que Claudio hace solo todavía no está instalado en el servidor (falta la conexión 32).' : 'No pude leer lo que hizo Claudio solo: ' + textoError(acc.error.message))));
@@ -211,6 +223,7 @@ async function tarjetaSolo(zona) {
       ev.target.disabled = false;
       if (error) { ev.target.checked = !on; return avisarNoGuardo(error); }
       if (S.config) (S.config.auto = S.config.auto || {})[k] = on;   // Prospección lo usa para no ofrecer a mano lo que manda la campaña
+      if (SOLO_MEMO && SOLO_MEMO.cfg && SOLO_MEMO.cfg.data) { const f = SOLO_MEMO.cfg.data.find(x => x.clave === k); if (f) f.valor = on; else SOLO_MEMO.cfg.data.push({ clave: k, valor: on }); }   // al redibujar se ve como quedó
       toast(on ? 'Prendido: ' + t.toLowerCase() : 'Apagado: ' + t.toLowerCase());
     } });
     return h('label', { class: 'solo-fila' }, sw, h('span', {}, h('b', {}, t), h('small', {}, d)));
