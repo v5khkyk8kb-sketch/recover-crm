@@ -162,6 +162,14 @@ function sincronizar() {
 // más vuelven vacías.
 const FILAS_KEY = 'recover-filas';
 let FILAS = {}; try { FILAS = JSON.parse(localStorage.getItem(FILAS_KEY) || '{}') || {}; } catch (_) {}
+// mensajes: columnas que se traen. 16/12: más "adjunto" (la foto del chat, conexión 34). Si la base todavía no tiene esa columna,
+// se sigue sin ella: la carga nunca se rompe por la foto.
+const COLS_MSG0 = 'id,empresa_id,canal,direccion,fecha,resumen,externo_id';
+let SIN_ADJUNTO = false;
+const traerMsgs = pedir => pedir(COLS_MSG0 + (SIN_ADJUNTO ? '' : ',adjunto')).catch(err => {
+  if (!SIN_ADJUNTO && /adjunto/i.test((err && err.message) || '')) { SIN_ADJUNTO = true; return pedir(COLS_MSG0); }
+  throw err;
+});
 async function traerTodo(tabla, cols = '*', orden = 'id') {
   const pagina = (d, contar) => db.from(tabla).select(cols, contar ? { count: 'exact' } : undefined).order(orden).range(d, d + 999);
   const vacia = r => r.error && /PGRST103|416|range/i.test((r.error.code || '') + ' ' + (r.error.message || ''));   // página más allá del final
@@ -204,7 +212,7 @@ const EMP_COLS = 'id,nombre,rubro,departamento,localidad,direccion,telefono,tele
 async function traerDeBase() {
   const [empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar] = await Promise.all([
     traerTodo('empresas', EMP_COLS),
-    traerTodo('tareas'), traerTodo('mensajes', 'id,empresa_id,canal,direccion,fecha,resumen,externo_id'), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+    traerTodo('tareas'), traerMsgs(c => traerTodo('mensajes', c)), traerTodo('cotizaciones'), traerTodo('ventas'), traerTodo('config', '*', 'clave'), traerTodo('claudio_estado', '*', 'clave').catch(() => null), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
   return { empresas, tareas, mensajes, cotizaciones, ventas, config, claudioFilas, sinAsignar };
 }
 async function cargarDesdeBase() {
@@ -1134,7 +1142,6 @@ const escribiendo = () => {
 /* Ponerse al día: antes bajaba TODOS los mensajes cada vez (con 3.000 mensajes, ~400 KB y una trabada en cada foco o mensaje nuevo).
    Ahora baja solo los que tienen id mayor al último que ya hay; la lista completa (para ver borrados o cambios) cada 10 minutos
    o cuando la base avisa que se editó o borró un mensaje. */
-const COLS_MSG = 'id,empresa_id,canal,direccion,fecha,resumen,externo_id';
 let ULT_COMPLETO = 0, PEDIR_COMPLETO = false;
 async function traerDesde(tabla, cols, desdeId) {
   const out = [];
@@ -1148,7 +1155,7 @@ async function refrescarMensajes(completo) {
   try {
     const maxId = S.mensajes.reduce((mx, m) => typeof m.id === 'number' && m.id > mx ? m.id : mx, 0);
     const total = PEDIR_COMPLETO || !maxId || Date.now() - ULT_COMPLETO > 10 * 60e3; PEDIR_COMPLETO = false;
-    const [msgs, sinAsignar] = await Promise.all([total ? traerTodo('mensajes', COLS_MSG) : traerDesde('mensajes', COLS_MSG, maxId), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
+    const [msgs, sinAsignar] = await Promise.all([traerMsgs(c => total ? traerTodo('mensajes', c) : traerDesde('mensajes', c, maxId)), traerTodo('mensajes_sin_asignar', '*', 'id').then(l => l.filter(x => !x.descartado)).catch(() => null)]);
     if (total) ULT_COMPLETO = Date.now();
     const conocidos = new Set(S.mensajes.map(m => String(m.id)));
     const nuevos = msgs.filter(m => !conocidos.has(String(m.id)));

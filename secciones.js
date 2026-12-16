@@ -32,12 +32,12 @@ const SOLO_ADJ = /^\[[a-z_]+\]$/;
 const NOMBRE_ADJ = { image: 'Foto', photo: 'Foto', animated_image: 'GIF', video: 'Video', audio: 'Audio', file: 'Archivo', share: 'Publicación compartida', ig_reel: 'Reel', reel: 'Reel',
   story_mention: 'Te mencionó en una historia', story_reply: 'Respondió tu historia', template: 'Plantilla', sticker: 'Sticker', like_heart: 'Me gusta', fallback: 'Adjunto', adjunto: 'Adjunto',
   document: 'Archivo', voice: 'Audio', location: 'Ubicación', contacts: 'Contacto', interactive: 'Respuesta', unsupported: 'Adjunto' };   // los de WhatsApp
-const CON_PIE = /^\[([a-z_]+)\]\s+([\s\S]+)$/;   // "[image] este mismo" (foto con texto) → "Foto: este mismo"
-const textoMsg = t => {
+const CON_PIE = /^\[([a-z_]+)\]\s+([\s\S]+)$/;   // "[image] este mismo" (foto con texto) → "Foto: este mismo"; con la foto a la vista (sinNombre) → "este mismo"
+const textoMsg = (t, sinNombre) => {
   const s = String(t || '').trim(), m = SOLO_ADJ.exec(s);
   if (m) return NOMBRE_ADJ[m[0].slice(1, -1)] || 'Adjunto';
   const p = CON_PIE.exec(s);
-  return p && NOMBRE_ADJ[p[1]] ? NOMBRE_ADJ[p[1]] + ': ' + p[2] : (t || '');
+  return p && NOMBRE_ADJ[p[1]] ? (sinNombre ? p[2] : NOMBRE_ADJ[p[1]] + ': ' + p[2]) : (t || '');
 };
 // copiar con un toque (@usuario, teléfono, mail de la conversación): no se abre ninguna app
 const copiarTexto = (t, msg) => {
@@ -771,6 +771,42 @@ function vBandeja(app) {
   app.append(h('small', { class: 'directo intro' }, 'En vivo: los mensajes nuevos de WhatsApp, Instagram y Facebook aparecen solos. TikTok se anota a mano.'));
   app.append(listaHilos());
 }
+/* Fotos del chat (16/12, conexión 34, como en el CRM de MXC). meta-webhook guarda cada foto privada en el bucket "chat" y acá se
+   ve con un link firmado que dura 1 h. Tocarla la agranda dentro del CRM (no abre otra app ni pestaña); "atrás" del celu la cierra. */
+const FOTO_URL = new Map();   // camino → { url, vence }: el link sirve 1 h y se reusa 50 min
+function fotoChat(camino) {
+  if (!db) return h('small', { class: 'foto-falla' }, 'Foto (no se pudo cargar)');   // sin la base no hay de dónde traerla
+  const img = h('img', { alt: 'Foto que mandaron por el chat', loading: 'lazy', decoding: 'async' });
+  const caja = h('button', { type: 'button', class: 'foto-chat', 'aria-label': 'Ver la foto en grande', onclick: () => img.src && verFoto(img.src) }, img);
+  const falla = () => { FOTO_URL.delete(camino); const b = caja.closest('.burbuja'); if (b) b.classList.remove('solo-foto');   // queda como burbuja de texto
+    caja.replaceWith(h('small', { class: 'foto-falla' }, 'Foto (no se pudo cargar)')); };
+  img.addEventListener('error', falla);   // sin señal o link vencido
+  // celular: la foto tarda en llegar y empuja el chat para arriba; si estabas al final, se vuelve a bajar a lo último
+  img.addEventListener('load', () => { if (document.body.dataset.vista === 'hilo' && menuMovil() && innerHeight + scrollY >= document.documentElement.scrollHeight - 450) alFinalDelChat(); });
+  const c = FOTO_URL.get(camino);
+  if (c && c.vence > Date.now()) img.src = c.url;
+  else db.storage.from('chat').createSignedUrl(camino, 3600).then(({ data, error }) => {
+    if (error || !data) return falla();
+    FOTO_URL.set(camino, { url: data.signedUrl, vence: Date.now() + 50 * 6e4 }); img.src = data.signedUrl;
+  }, falla);
+  return caja;
+}
+function verFoto(url) {
+  let abierto = true;
+  const cerrar = desdeAtras => {
+    if (!abierto) return; abierto = false; visor.remove(); window.removeEventListener('keydown', teclas, true); window.removeEventListener('hashchange', alCambiar);
+    if (!desdeAtras && typeof capaSoltar === 'function') capaSoltar('foto');
+  };
+  // si la pantalla cambia con la foto abierta (no debería: atrás la cierra), se cierra sin tocar el historial
+  const alCambiar = () => { if (typeof capa !== 'undefined' && capa && capa.dueño === 'foto') capa = null; cerrar(true); };
+  const teclas = ev => { ev.stopPropagation(); if (ev.key === 'Escape') { ev.preventDefault(); cerrar(); } };   // con la foto abierta, los atajos del CRM no corren
+  const visor = h('div', { class: 'visor-foto', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Foto en grande', onclick: () => cerrar() },
+    h('img', { src: url, alt: 'Foto que mandaron por el chat' }),
+    h('button', { type: 'button', class: 'visor-cerrar', 'aria-label': 'Cerrar la foto', onclick: ev => { ev.stopPropagation(); cerrar(); } }, ico('x', 24)));
+  document.body.append(visor); window.addEventListener('keydown', teclas, true); window.addEventListener('hashchange', alCambiar);
+  if (typeof capaAbrir === 'function') capaAbrir('foto', () => cerrar(true));   // el botón o el gesto de "atrás" cierra la foto y te deja en el chat
+  visor.querySelector('.visor-cerrar').focus();
+}
 /* Burbuja de chat (16/12, como en el CRM de MXC: "que se vea como un chat como instagram o whatsapp, no tan robotico"): primero el texto
    y la hora chiquita abajo a la derecha, adentro de la burbuja (con ✓ si lo mandaste vos). "recibido/enviado" ya lo dice el lado y el color.
    soloHora: dentro de la conversación el día ya lo dice el separador ("Hoy", "Ayer"), así que cada mensaje lleva solo la hora.
@@ -782,12 +818,14 @@ const burbuja = (m, soloHora, op = {}) => {
   const hora = soloHora === true ? horaDe(m.fecha) : cuandoLargo(m.fecha);
   const meta = [op.multi && d !== 'int' ? CANAL_CORTO[m.canal] || canalN : '', hora].filter(Boolean).join(' · ');
   const quien = inf ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado';
+  const soloFoto = !!m.adjunto && SOLO_ADJ.test((m.resumen || '').trim());   // foto sin texto: la hora va encima de la foto
   // --meta-w: lugar que se le deja a la hora al final del último renglón, para que el texto no le pase por encima (como en WhatsApp)
-  return h('div', { class: ['burbuja', d, inf && 'inferido', op.g].filter(Boolean).join(' '), title: [cuandoLargo(m.fecha), canalN, quien].filter(Boolean).join(' · '),
+  return h('div', { class: ['burbuja', d, inf && 'inferido', op.g, soloFoto && 'solo-foto'].filter(Boolean).join(' '), title: [cuandoLargo(m.fecha), canalN, quien].filter(Boolean).join(' · '),
       style: '--meta-w:' + Math.round(meta.length * 6.4 + (d === 'out' ? 24 : 10)) + 'px' },
     h('span', { class: 'sr' }, [hora, canalN, quien].filter(Boolean).join(' · ') + ': '),
     d === 'int' ? h('b', { class: 'nota-etq' }, ico('receipt', 13), ' Nota interna') : null,
-    h('div', { class: 'txt' }, textoMsg(m.resumen)),
+    m.adjunto ? fotoChat(m.adjunto) : null,
+    soloFoto ? null : h('div', { class: 'txt' }, textoMsg(m.resumen, !!m.adjunto)),
     h('span', { class: 'meta', 'aria-hidden': 'true' }, meta, d === 'out' ? ico('check', 14) : null));
 };
 // conversación como en WhatsApp: un separador por día ("Hoy", "Ayer", "lun 08/12/2026") y la hora en cada mensaje.
