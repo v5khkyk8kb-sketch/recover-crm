@@ -128,7 +128,7 @@ async function embTraer(url, cuerpo) {
 function vEmbudo(app) {
   const zona = h('div');
   const chipsP = h('div', { class: 'row emb-periodo', role: 'group', 'aria-label': 'Período' }, [7, 30, 90].map(d => h('button', { class: d === EMB_DIAS ? '' : 'sec', type: 'button', 'aria-pressed': d === EMB_DIAS ? 'true' : 'false', onclick: () => { EMB_DIAS = d; ruta(); } }, d + ' días')));
-  app.append(h('h2', {}, 'Embudo de ventas'), h('small', {}, 'De la gente que te vio a la que te compró, juntando Meta, Instagram, Mercado Libre, WhatsApp y mail.'), chipsP, zona);
+  app.append(h('h2', {}, 'Embudo de ventas'), h('small', { class: 'intro' }, 'De la gente que te vio a la que te compró, juntando Meta, Instagram, Mercado Libre, WhatsApp y mail.'), chipsP, zona);
   embudoGeneral(zona);
   app.append(h('div', { class: 'emb-sep' }));
   etapasEmbudo(app);

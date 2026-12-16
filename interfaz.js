@@ -46,6 +46,9 @@
     app.classList.remove('entra'); void app.offsetWidth; app.classList.add('entra');
     clearTimeout(app._entra); app._entra = setTimeout(() => app.classList.remove('entra'), 400);   // la animación dura ~0,27 s
   });
+
+  // --- celular (16/12, como en el CRM de MXC): los textos de ayuda largos (.intro) se muestran en 2 renglones; un toque los abre o los cierra ---
+  document.addEventListener('click', ev => { const t = ev.target.closest && ev.target.closest('.intro'); if (t) t.classList.toggle('abierta'); });
 })();
 
 /* Celular (11/12): mientras escribís, la barra de abajo se esconde. Con el teclado abierto ocupaba 57 px del poco lugar que queda

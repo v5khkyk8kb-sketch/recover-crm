@@ -531,6 +531,8 @@ const enlacesA = href => [...document.querySelectorAll('#app a[href="' + href + 
 function ruta() {
   const [, v = 'hoy', arg] = location.hash.split('/');
   const previa = rutaPrevia, misma = previa === location.hash, y = window.scrollY; rutaPrevia = location.hash;   // misma pantalla (tocaste un botón): no saltar arriba
+  ruta.misma = misma;   // las pantallas saben si recién se abrieron (16/12, como en el CRM de MXC: la conversación baja a lo último solo al abrirla)
+  document.body.dataset.vista = v;   // el CSS sabe en qué pantalla estás (16/12: en el celu la Bandeja va sin la barra de arriba y el chat a pantalla completa)
   if (previa && !misma && !DETALLE.test(previa) && DETALLE.test(location.hash)) {
     const iguales = enlacesA(location.hash), n = iguales.findIndex(a => { const r = a.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });   // la lista vieja todavía está: el que tocaste es el que se veía
     volverA = { hash: previa, y, href: location.hash, n, top: n >= 0 ? iguales[n].getBoundingClientRect().top : null };
@@ -1203,7 +1205,7 @@ function actualizarConBorradores() {
   const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.clave : null;
   hayNuevoSinPintar = false; avisoNuevos(null);
   const y = window.scrollY; ruta(); window.scrollTo(0, y);
-  document.querySelectorAll('textarea[data-clave]').forEach(t => { if (guardados[t.dataset.clave] != null) { t.value = guardados[t.dataset.clave]; t.dataset.editado = '1'; if (t.dataset.clave === foco) t.focus(); } });
+  document.querySelectorAll('textarea[data-clave]').forEach(t => { if (guardados[t.dataset.clave] != null) { t.value = guardados[t.dataset.clave]; t.dataset.editado = '1'; t._ajustar && t._ajustar(); if (t.dataset.clave === foco) t.focus(); } });   // la caja del chat vuelve a tomar el alto del texto
 }
 function activarTiempoReal() {
   let t = null;
