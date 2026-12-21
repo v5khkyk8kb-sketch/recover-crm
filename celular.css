@@ -73,6 +73,9 @@
   body:has(textarea:focus) #tabs,body:has(input:is([type=text],[type=search],[type=tel],[type=email],[type=number],:not([type])):focus) #tabs{display:none}
 }
 @media(max-width:699px){                         /* hasta 699 px los indicadores van en 2 columnas (styles.css) */
+  /* toques más grandes (21/12, revisarToques): el nombre en las tarjetas de Seguimiento especial (25 px) y el logo de arriba (34 px) */
+  .card.seg a.sp{display:inline-flex;align-items:center;min-height:44px}
+  #logo-link{display:inline-flex;align-items:center;min-height:40px}
   /* el que queda solo al final ocupa el ancho, sin un hueco al lado */
   .kpis>:last-child:nth-child(odd){grid-column:1/-1}
 }
