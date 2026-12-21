@@ -74,6 +74,13 @@ button,.btn,a,summary,label,select{touch-action:manipulation}   /* sin zoom por 
 .chat-escribir{display:flex;gap:8px;align-items:flex-end}
 .chat-escribir textarea{flex:1 1 auto;min-width:0;margin:0;min-height:76px;resize:vertical}
 .chat-escribir .enviar{flex:0 0 auto}
+/* 21/12, traído del CRM de MXC (v20): en la compu la caja va a todo el ancho y "Enviar por …" abajo a la derecha. Al lado la dejaba
+   angosta, y a 1024 px (columna del chat de 310 px) la caja quedaba en 26 px y el botón se salía de la tarjeta. */
+@media(min-width:900px){
+  .chat-escribir{flex-wrap:wrap}
+  .chat-escribir textarea{flex:1 1 100%}
+  .chat-escribir .enviar{margin-left:auto;max-width:100%;white-space:nowrap;text-transform:none;letter-spacing:.01em}
+}
 
 @media(max-width:899px){
   /* pantalla completa: sin la barra de arriba ni la de abajo del CRM (se vuelve con la flecha o el gesto de atrás) */

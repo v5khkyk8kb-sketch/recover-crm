@@ -193,7 +193,8 @@ main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env
 .mas-fila button,.mas-fila .btn{min-height:44px}
 details summary{min-height:44px;display:flex;align-items:center;gap:6px}
 .campo-clave .ojo{min-width:44px;min-height:44px}
-.segs{gap:6px;margin:6px 0}.seg{display:inline-flex;gap:2px}.seg button{min-height:40px;padding:6px 12px;border-radius:99px 0 0 99px}.seg .seg-x{border-radius:0 99px 99px 0;padding:6px 10px;font-size:18px}
+/* 21/12: solo dentro de .segs (filtros guardados de Contactos). Antes ".seg" suelto también agarraba las tarjetas de Seguimiento especial ("card seg") y las ponía en fila */
+.segs{gap:6px;margin:6px 0}.segs>.seg{display:inline-flex;gap:2px}.segs>.seg button{min-height:40px;padding:6px 12px;border-radius:99px 0 0 99px}.segs>.seg .seg-x{border-radius:0 99px 99px 0;padding:6px 10px;font-size:18px}
 :root[data-theme=light] button.ok,:root[data-theme=light] .btn.ok{color:#02140c}
 :root[data-theme=light] .envio-fila .enviar,:root[data-theme=light] button.enviar{background:linear-gradient(135deg,#0a8fb0,#2f6bff 50%,#7b4bff);color:#fff}
 /* aviso fijo de mensajes nuevos mientras escribís */
