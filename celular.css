@@ -64,3 +64,18 @@
   body[data-vista="bandeja"] #top{display:none}
   body[data-vista="bandeja"] main{padding-top:calc(12px + env(safe-area-inset-top))}
 }
+
+/* 21/12, del CRM de MXC y la revisión en 375 px ("tomá mejoras del crm de mxc de interfaz del celular y en general") */
+@media(max-width:899px){
+  /* Ventas: los estados en una fila que se desliza (como los canales de la Bandeja), no en 3 renglones */
+  .chips-filtro{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* mientras escribís (teclado abierto), la barra de abajo no tapa la caja ni el botón de mandar */
+  body:has(textarea:focus) #tabs,body:has(input:is([type=text],[type=search],[type=tel],[type=email],[type=number],:not([type])):focus) #tabs{display:none}
+}
+@media(max-width:699px){                         /* hasta 699 px los indicadores van en 2 columnas (styles.css) */
+  /* el que queda solo al final ocupa el ancho, sin un hueco al lado */
+  .kpis>:last-child:nth-child(odd){grid-column:1/-1}
+}
+@media(max-width:600px){
+  .csv{display:none}                             /* bajar un Excel desde el celu no se usa: queda en la compu */
+}

@@ -638,7 +638,7 @@ function vContactos(app) {
   masF.addEventListener('change', pintarNumF); pintarNumF();
   app.append(h('div', { class: 'filtros' }, h('div', { class: 'full' }, q)), masF,
     h('div', { class: 'row' }, cont, h('span', { class: 'sp' }),
-      h('button', { class: 'sec', onclick: guardarSegmento }, ico('star', 18), ' Guardar filtro'), h('button', { class: 'sec', onclick: exportarCSV }, 'Excel (CSV)')),
+      h('button', { class: 'sec', onclick: guardarSegmento }, ico('star', 18), ' Guardar filtro'), h('button', { class: 'sec csv', onclick: exportarCSV }, 'Excel (CSV)')),
     segmentosUI(), out);
   function filtrar() {
     const qq = F.q.trim().toLowerCase().replace(/^@/, ''), qd = qq.replace(/\D/g, '');
@@ -950,7 +950,7 @@ function vVentas(app, arg) {
   analisis.append(h('h2', {}, 'Números del negocio'), graficoVentas(act));
   if (typeof seccionGananciaProducto === 'function') seccionGananciaProducto(analisis);
   if (typeof seccionGastos === 'function') { seccionGastos(analisis); seccionCanalesVenta(analisis); seccionPronostico(analisis); }
-  analisis.append(h('div', { class: 'row' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
+  analisis.append(h('div', { class: 'row csv' }, h('button', { class: 'sec', onclick: exportarVentas }, 'Excel (CSV) — formato planilla del bot')));
   app.append(h('div', { class: 'row' }, h('a', { class: 'btn sec', href: '#/ventas', onclick: ev => { ev.preventDefault(); analisis.scrollIntoView({ behavior: 'smooth' }); } }, ico('chart', 18), ' Ver números del negocio')));
   if (!S.ventas.length) app.append(vacio('Todavía no hay ventas. Se registran desde la ficha del cliente → Cotizar.', 'cash', irA('#/contactos', 'Buscar un cliente para cotizar', false)));
   const tarjetaVenta = v => h('div', { class: 'card' },
