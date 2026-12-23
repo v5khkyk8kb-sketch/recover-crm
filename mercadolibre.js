@@ -158,16 +158,51 @@ function verHTML(html, titulo) {   // la ficha del envío, en el mismo visor del
   document.body.append(capa);
 }
 const escHTML = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function fichaEnvioML(x) {   // hoja 10×15 con los datos del envío (para los que ya salieron: ML no da la etiqueta)
-  const fila = (k, v) => v ? '<tr><th>' + escHTML(k) + '</th><td>' + escHTML(v) + '</td></tr>' : '';
-  return '<!doctype html><html><head><meta charset="utf-8"><title>Envío ' + escHTML(x.envio_id) + '</title><style>@page{size:100mm 150mm;margin:6mm}body{font:14px/1.35 system-ui,sans-serif;color:#000;margin:0}'
-    + 'h1{font-size:18px;margin:0 0 4px}p{margin:0 0 8px;font-size:12px}table{width:100%;border-collapse:collapse}th{text-align:left;width:38%;padding:4px 6px 4px 0;vertical-align:top;font-weight:600}td{padding:4px 0;border-bottom:1px solid #ccc}'
-    + '.aviso{margin-top:10px;padding:6px;border:1px dashed #000;font-size:11px}</style></head><body>'
-    + '<h1>' + escHTML(x.comprador || 'Comprador') + '</h1><p>Mercado Libre · ' + escHTML(ML_EST_ET[x.estado] || x.estado || '') + '</p><table>'
-    + fila('Producto', x.items) + fila('Orden', x.orden) + fila('Envío', x.envio_id)
-    + fila('Vendida', x.fecha && fhML(String(x.fecha).replace(' ', 'T') + '-03:00')) + fila('Despachar antes del', x.limite && fhML(x.limite))
-    + fila('Despachada', x.despachado && fhML(x.despachado)) + fila('Entregada', x.entregado && fhML(x.entregado)) + fila('Llega aprox.', !x.entregado && x.llega && fhML(x.llega))
-    + '</table><div class="aviso">Ficha del CRM de Recover. No es la etiqueta de Mercado Libre: ML solo la entrega antes de despachar.</div></body></html>';
+// Code 128 igual al de la etiqueta de Mercado Libre (22/12, leído de una etiqueta real: arranca en modo C con los dígitos de a pares
+// y, si queda uno suelto, pasa a modo B para el último; ej. 48812846370 → 105 48 81 28 46 37 100 16 + control 38 + stop)
+const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232'.split(' ');
+function valoresCode128(num) {
+  const d = String(num || '').replace(/\D/g, ''); if (!d) return [];
+  const v = [105]; let i = 0;
+  for (; i + 1 < d.length; i += 2) v.push(+d.slice(i, i + 2));
+  if (i < d.length) v.push(100, d.charCodeAt(i) - 32);
+  v.push(v.reduce((a, x, k) => a + (k ? k * x : x), 0) % 103);
+  return v;
+}
+function svgCode128(num, alto = 70) {
+  const v = valoresCode128(num); if (!v.length) return '';
+  const anchos = v.map(x => C128[x]).concat('2331112').join('').split('').map(Number), q = 10;
+  let x = q, barras = '';
+  anchos.forEach((w, k) => { if (k % 2 === 0) barras += '<rect x="' + x + '" y="0" width="' + w + '" height="' + alto + '"/>'; x += w; });
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (x + q) + ' ' + alto + '" preserveAspectRatio="none" class="cb">' + barras + '</svg>';
+}
+const despacharML = iso => { if (!iso) return ''; const t = fechaLocalML(iso), d = new Date(t.slice(0, 10) + 'T12:00:00');
+  return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()] + ' ' + (+t.slice(8, 10)) + '/' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+t.slice(5, 7) - 1]; };
+function fichaEnvioML(x) {   // hoja 10×15 armada como la etiqueta de ML (sin el QR de seguridad, que solo genera ML)
+  const id = String(x.envio_id || ''), d = x.destino || {}, e = escHTML;
+  const numero = e(id.slice(0, -5)) + '<b>' + e(id.slice(-5)) + '</b>';
+  const llega = x.entregado || x.llega, fl = llega ? fechaLocalML(llega) : '', dl = fl ? new Date(fl.slice(0, 10) + 'T12:00:00') : null;
+  const llegaTxt = dl ? ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'][dl.getDay()] + ' ' + fl.slice(8, 10) + '/' + fl.slice(5, 7) + '/' + fl.slice(0, 4) : '';
+  const lugar = [d.barrio, d.ciudad].filter(Boolean).join(', ') + (d.depto && d.depto !== d.ciudad ? ' (' + d.depto + ')' : '');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Envío ' + e(id) + '</title><style>'
+    + '@page{size:100mm 150mm;margin:0}*{box-sizing:border-box}body{margin:0;font:13px/1.3 Arial,Helvetica,sans-serif;color:#000;background:#fff}'
+    + '.hoja{width:100mm;min-height:150mm;padding:5mm;border:1px solid #000;display:flex;flex-direction:column}'
+    + '.cab{display:flex;justify-content:space-between;gap:3mm;align-items:flex-start}.cab b{font-size:16px}.chico{font-size:11px}'
+    + '.desp{border:1.5px solid #000;padding:2mm 3mm;font-weight:700;white-space:nowrap}'
+    + '.cb{display:block;width:78mm;height:22mm;margin:6mm auto 1mm;fill:#000}.num{text-align:center;font-size:18px;letter-spacing:.5px}.num b{font-size:26px}'
+    + '.llega{text-align:center;font-weight:700;font-size:16px;margin:5mm 0}.dest{border-top:1px solid #000;padding-top:3mm;margin-top:auto}.dest p{margin:0 0 1.5mm}'
+    + '.aviso{margin-top:3mm;padding:2mm;border:1px dashed #000;font-size:10px}'
+    + '</style></head><body><div class="hoja">'
+    + '<div class="cab"><div><div class="chico">Mercado Libre · ' + e(ML_EST_ET[x.estado] || x.estado || '') + '</div><div>Envío: ' + numero + '</div><div class="chico">Orden ' + e(x.orden) + '</div></div>'
+    + (x.limite ? '<div class="desp">Despachar: ' + e(despacharML(x.limite)) + '</div>' : '') + '</div>'
+    + svgCode128(id) + '<div class="num">' + numero + '</div>'
+    + (llegaTxt ? '<div class="llega">' + e(llegaTxt) + '</div>' : '')
+    + '<div class="dest"><p><b>' + e(d.nombre || '') + (x.comprador ? ' (' + e(x.comprador) + ')' : '') + '</b></p>'
+    + (d.direccion ? '<p><b>Dirección:</b> ' + e(d.direccion) + '</p>' : '') + (d.cp ? '<p><b>CP: ' + e(d.cp) + '</b></p>' : '')
+    + (lugar ? '<p><b>Localidad de destino:</b> ' + e(lugar) + '</p>' : '') + (d.ref ? '<p><b>Referencia:</b> ' + e(d.ref) + '</p>' : '')
+    + '<p class="chico">' + e(x.items || '') + '</p></div>'
+    + '<div class="aviso">Ficha del CRM de Recover con el mismo código de barras del envío. No tiene el QR de seguridad de Mercado Libre: para despachar en la agencia usá la etiqueta oficial.</div>'
+    + '</div></body></html>';
 }
 const ML_SUB_ET = { ready_to_print: 'Etiqueta lista para imprimir', printed: 'Etiqueta ya impresa', in_packing_list: 'En preparación', invoice_pending: 'Falta la factura' };
 async function vEtiquetas(app) {
