@@ -42,6 +42,7 @@ async function vProspectador(app) {
   const tarjetaIG = h('div', { class: 'card prosp' },
     h('div', { class: 'row' }, ico('instagram', 20), h('b', { class: 'sp' }, 'Instagram'), h('span', { class: 'chip' }, 'hoy ' + ig.hoy + ' de ' + ig.tope_dia)),
     h('small', {}, ig.pendientes + ' prospectos con Instagram. Instagram no deja que un programa mande el primer mensaje: copiá el texto, abrí el chat y mandalo. Cuando sale, entra solo al CRM y la planilla arma el recontacto.'),
+    h('small', { class: 'prosp-aviso' }, '⚠️ Si Instagram te muestra un aviso de "actividad inusual" o no te deja mandar, pará por hoy y seguí mañana: si bloquea la cuenta, se cae también el canal donde ya te contestan.'),
     !libresIG ? h('p', { class: 'vacio' }, 'Ya van ' + ig.hoy + ' hoy: mañana siguen (así Instagram no frena la cuenta).') : null);
   for (const x of (libresIG ? ig.proximos.slice(0, libresIG) : [])) {
     const copiar = h('button', { type: 'button', class: 'sec' }, 'Copiar texto');
