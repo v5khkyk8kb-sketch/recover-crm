@@ -199,7 +199,7 @@ function fichaEnvioML(x) {   // hoja 10×15 armada como la etiqueta de ML (sin e
     + (llegaTxt ? '<div class="llega">' + e(llegaTxt) + '</div>' : '')
     + '<div class="dest"><p><b>' + e(d.nombre || '') + (x.comprador ? ' (' + e(x.comprador) + ')' : '') + '</b></p>'
     + (d.direccion ? '<p><b>Dirección:</b> ' + e(d.direccion) + '</p>' : '') + (d.cp ? '<p><b>CP: ' + e(d.cp) + '</b></p>' : '')
-    + (lugar ? '<p><b>Localidad de destino:</b> ' + e(lugar) + '</p>' : '') + (d.ref ? '<p><b>Referencia:</b> ' + e(d.ref) + '</p>' : '')
+    + (lugar ? '<p><b>Localidad de destino:</b> ' + e(lugar) + '</p>' : '') + (d.ref ? '<p><b>Referencia:</b> ' + e(String(d.ref).replace(/^\s*referencia\s*:\s*/i, '')) + '</p>' : '')
     + '<p class="chico">' + e(x.items || '') + '</p></div>'
     + '<div class="aviso">Ficha del CRM de Recover con el mismo código de barras del envío. No tiene el QR de seguridad de Mercado Libre: para despachar en la agencia usá la etiqueta oficial.</div>'
     + '</div></body></html>';
