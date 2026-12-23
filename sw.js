@@ -5,7 +5,7 @@
    si había cambios: ~1 s en cada apertura, y con mala señal mucho más. La versión nueva llega con un sw.js nuevo (VERSION
    distinta): el navegador lo revisa en cada apertura, baja TODA la carcasa junta (nunca se mezclan archivos de dos versiones)
    y la app se recarga sola si recién abriste o cuando volvés a ella (ui.js). */
-const VERSION = 'recover-crm-v99';
+const VERSION = 'recover-crm-v100';
 const CARCASA = ['./', 'index.html', 'app.js', 'ui.js', 'secciones.js', 'seguimiento.js', 'embajadores.js','importar.js','rendimiento.js','cotizacion-pdf.js','duplicados.js','cobros.js','finanzas.js','mercadolibre.js','rapidas.js','embudo.js','claudio.js','interfaz.js','interfaz.css','celular.css','chat.css','config.js','styles.css','futuro.css', 'logo.png', 'manifest.webmanifest', 'icon-192.png'];
 const EN_CARCASA = new Set(CARCASA.map(x => new URL(x, location).pathname));
 // cache 'reload': cada archivo directo de GitHub, nunca la copia que el navegador guardó de la versión anterior

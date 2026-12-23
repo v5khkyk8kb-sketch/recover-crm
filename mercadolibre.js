@@ -148,6 +148,27 @@ const fhML = iso => { if (!iso) return ''; const t = fechaLocalML(iso); const d 
 const faltaML = iso => { const ms = Date.parse(iso) - Date.now(); if (!iso || isNaN(ms)) return ''; if (ms < 0) return 'ya venció el plazo';
   const hs = Math.floor(ms / 36e5); return hs < 1 ? 'queda menos de 1 h' : hs < 48 ? 'quedan ' + hs + ' h' : 'quedan ' + Math.floor(hs / 24) + ' días'; };
 const ML_EST_ET = { shipped: 'En camino', delivered: 'Entregado', not_delivered: 'No entregado', ready_to_ship: 'Listo para despachar', handling: 'Preparando', pending: 'Pendiente' };
+function verHTML(html, titulo) {   // la ficha del envío, en el mismo visor del CRM
+  const marco = h('iframe', { title: titulo || 'Ficha del envío', class: 'visor-pdf-marco' }); marco.srcdoc = html;
+  const capa = h('div', { class: 'visor-pdf', role: 'dialog', 'aria-label': titulo || 'Ficha del envío' },
+    h('div', { class: 'row visor-pdf-barra' },
+      h('button', { type: 'button', onclick: () => { try { marco.contentWindow.focus(); marco.contentWindow.print(); } catch (_) { toast('No pude abrir la impresión'); } } }, 'Imprimir'),
+      h('button', { type: 'button', class: 'sec', onclick: () => capa.remove() }, 'Cerrar')),
+    marco);
+  document.body.append(capa);
+}
+const escHTML = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function fichaEnvioML(x) {   // hoja 10×15 con los datos del envío (para los que ya salieron: ML no da la etiqueta)
+  const fila = (k, v) => v ? '<tr><th>' + escHTML(k) + '</th><td>' + escHTML(v) + '</td></tr>' : '';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Envío ' + escHTML(x.envio_id) + '</title><style>@page{size:100mm 150mm;margin:6mm}body{font:14px/1.35 system-ui,sans-serif;color:#000;margin:0}'
+    + 'h1{font-size:18px;margin:0 0 4px}p{margin:0 0 8px;font-size:12px}table{width:100%;border-collapse:collapse}th{text-align:left;width:38%;padding:4px 6px 4px 0;vertical-align:top;font-weight:600}td{padding:4px 0;border-bottom:1px solid #ccc}'
+    + '.aviso{margin-top:10px;padding:6px;border:1px dashed #000;font-size:11px}</style></head><body>'
+    + '<h1>' + escHTML(x.comprador || 'Comprador') + '</h1><p>Mercado Libre · ' + escHTML(ML_EST_ET[x.estado] || x.estado || '') + '</p><table>'
+    + fila('Producto', x.items) + fila('Orden', x.orden) + fila('Envío', x.envio_id)
+    + fila('Vendida', x.fecha && fhML(String(x.fecha).replace(' ', 'T') + '-03:00')) + fila('Despachar antes del', x.limite && fhML(x.limite))
+    + fila('Despachada', x.despachado && fhML(x.despachado)) + fila('Entregada', x.entregado && fhML(x.entregado)) + fila('Llega aprox.', !x.entregado && x.llega && fhML(x.llega))
+    + '</table><div class="aviso">Ficha del CRM de Recover. No es la etiqueta de Mercado Libre: ML solo la entrega antes de despachar.</div></body></html>';
+}
 const ML_SUB_ET = { ready_to_print: 'Etiqueta lista para imprimir', printed: 'Etiqueta ya impresa', in_packing_list: 'En preparación', invoice_pending: 'Falta la factura' };
 async function vEtiquetas(app) {
   app.append(h('h2', {}, 'Etiquetas para imprimir'),
@@ -163,7 +184,9 @@ async function vEtiquetas(app) {
     h('small', {}, x.items || ''),
     h('small', { class: 'ml-fechas' }, [x.fecha && 'Vendida: ' + fhML(String(x.fecha).replace(' ', 'T') + '-03:00'), x.limite && 'Despachar antes del: ' + fhML(x.limite),
       x.despachado && 'Despachada: ' + fhML(x.despachado), x.entregado ? 'Entregada: ' + fhML(x.entregado) : x.llega && 'Llega aprox.: ' + fhML(x.llega)].filter(Boolean).join('\n')),
-    h('small', { class: 'ml-meta' }, 'Orden ' + x.orden + ' · envío ' + x.envio_id + ' · la etiqueta ya no se puede imprimir: el envío salió'));
+    h('small', { class: 'ml-meta' }, 'Orden ' + x.orden + ' · envío ' + x.envio_id),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'sec', onclick: () => verHTML(fichaEnvioML(x), 'Ficha del envío de ' + (x.comprador || '')) }, 'Imprimir ficha'),
+      h('small', {}, 'Mercado Libre ya no da la etiqueta: el envío salió')));
   const bloqueRecientes = recientes.length ? [h('h3', {}, 'Últimos envíos (ya salieron)'), ...recientes.map(tarjetaReciente)] : [];
   if (!envios.length) return caja.replaceChildren(vacio('No hay envíos para despachar ahora.', 'check'), ...bloqueRecientes);
   const elegidos = new Set(envios.filter(x => x.subestado !== 'printed').map(x => x.envio_id));
