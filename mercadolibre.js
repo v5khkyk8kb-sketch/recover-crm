@@ -61,3 +61,120 @@ function vMercadoLibre(app) {
   if (typeof refrescarVentas === 'function') refrescarVentas(false, true);
 }
 VISTAS.mercadolibre = vMercadoLibre;
+
+/* ---------- 22/12 (pedido de Joaquín): "una sección que aparezcan las preguntas de mercado libre y los chats de las ventas"
+   y "otra sección que lleguen las etiquetas para imprimir de las ventas". Todo adentro del CRM: responder abre la conversación
+   del CRM (#/hilo) y la etiqueta se ve e imprime acá mismo, sin abrir Mercado Libre. ---------- */
+const mlMsgs = () => todosMsgs().filter(m => m.canal === 'mercadolibre' && m.externo_id);
+const nomML = id => (POR_ID.get(id) || {}).nombre || 'Comprador de Mercado Libre';
+// los textos llegan como 'Pregunta sobre "Producto": texto', 'Respuesta sobre "…": …', 'Mensaje: …', 'Compra: 1 × … — total 790 UYU'
+const RE_ML = /^(Pregunta|Mensaje|Compra|Respuesta)(?:\s+sobre\s+"([^"]*)")?\s*(?:\([^)]*\))?\s*[:·-]\s*/i;
+const sinPrefijoML = t => String(t || '').replace(RE_ML, '').trim();
+const productoML = t => (String(t || '').match(RE_ML) || [])[2] || '';
+
+// preguntas: q:ID (la del comprador) y a:ID (la respuesta, la traiga la sincronización o la mande el CRM)
+function preguntasML() {
+  const l = mlMsgs(), resp = new Set(l.filter(m => /^a:/.test(m.externo_id)).map(m => m.externo_id.slice(2)));
+  return l.filter(m => /^q:/.test(m.externo_id)).map(m => {
+    const id = m.externo_id.slice(2), r = l.find(x => x.externo_id === 'a:' + id);
+    return { m, id, respondida: resp.has(id), respuesta: r };
+  }).sort((a, b) => (a.respondida - b.respondida) || String(b.m.fecha).localeCompare(String(a.m.fecha)));
+}
+// chats de las ventas: m:ORDEN:MSJ (los de la sincronización) y r:ORDEN:… (los que se mandan desde el CRM), agrupados por compra
+function chatsVentasML() {
+  const l = mlMsgs(), g = new Map();
+  for (const m of l) {
+    const k = (m.externo_id.match(/^[mr]:(\d+):/) || [])[1]; if (!k) continue;
+    if (!g.has(k)) g.set(k, []); g.get(k).push(m);
+  }
+  return [...g].map(([orden, ms]) => {
+    ms.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const ult = ms[ms.length - 1], compra = l.find(x => x.externo_id === 'o:' + orden);
+    return { orden, ms, ult, empresa_id: ult.empresa_id, espera: ult.direccion === 'in', compra };
+  }).sort((a, b) => (b.espera - a.espera) || String(b.ult.fecha).localeCompare(String(a.ult.fecha)));
+}
+const pendientesML = () => preguntasML().filter(p => !p.respondida).length + chatsVentasML().filter(c => c.espera).length;
+
+function vMLChats(app, arg) {
+  const tab = arg === 'chats' ? 'chats' : 'preguntas', P = preguntasML(), C = chatsVentasML();
+  const pq = P.filter(p => !p.respondida).length, pc = C.filter(c => c.espera).length;
+  app.append(h('h2', {}, 'Mercado Libre: preguntas y chats'),
+    h('small', { class: 'intro' }, 'Primero lo que espera tu respuesta. "Responder" contesta desde el CRM. Se actualiza cada 30 min.'),
+    h('div', { class: 'chips-filtro', role: 'group', 'aria-label': 'Ver' },
+      [['preguntas', 'Preguntas', pq], ['chats', 'Chats de ventas', pc]].map(([k, n, c]) => h('a', { class: 'chip ml-tab' + (tab === k ? ' activo' : ''), href: '#/ml/' + k, 'aria-current': tab === k ? 'page' : null, 'aria-label': n + (c ? ', ' + c + ' sin responder' : '') }, n, c ? h('em', { class: 'ml-num' }, c) : null))));
+  if (tab === 'preguntas') {
+    if (!P.length) return app.append(vacio('Todavía no hay preguntas de Mercado Libre.', 'cart'));
+    for (const p of P.slice(0, 80)) app.append(h('div', { class: 'card ml-preg' + (p.respondida ? '' : ' ml-espera') },
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, nomML(p.m.empresa_id)), h('small', {}, cuando(p.m.fecha))),
+      h('div', { class: 'row' }, h('span', { class: 'chip' + (p.respondida ? '' : ' warn') }, p.respondida ? 'Respondida' : 'Sin responder'), productoML(p.m.resumen) ? h('small', {}, productoML(p.m.resumen)) : null),
+      h('p', { class: 'ml-texto' }, sinPrefijoML(p.m.resumen)),
+      p.respuesta ? h('small', { class: 'ml-resp' }, 'Respuesta: ' + sinPrefijoML(p.respuesta.resumen)) : null,
+      h('div', { class: 'row' }, h('a', { class: 'btn' + (p.respondida ? ' sec' : ''), href: '#/hilo/' + p.m.empresa_id }, p.respondida ? 'Ver conversación' : 'Responder'))));
+    return;
+  }
+  if (!C.length) return app.append(vacio('Todavía no hay chats de ventas de Mercado Libre.', 'cart'));
+  for (const c of C.slice(0, 80)) app.append(h('div', { class: 'card ml-chat' + (c.espera ? ' ml-espera' : '') },
+    h('div', { class: 'row' }, h('b', { class: 'sp' }, nomML(c.empresa_id)), h('small', {}, cuando(c.ult.fecha))),
+    c.compra ? h('small', {}, 'Compra: ' + sinPrefijoML(c.compra.resumen).slice(0, 140)) : h('small', {}, 'Orden ' + c.orden),
+    h('div', { class: 'row' }, h('span', { class: 'chip' + (c.espera ? ' warn' : '') }, c.espera ? 'Te escribió: falta tu respuesta' : 'Le contestaste'), h('small', {}, c.ms.length + (c.ms.length === 1 ? ' mensaje' : ' mensajes'))),
+    h('p', { class: 'ml-texto' }, (c.ult.direccion === 'in' ? '' : 'Vos: ') + sinPrefijoML(c.ult.resumen)),
+    h('div', { class: 'row' }, h('a', { class: 'btn' + (c.espera ? '' : ' sec'), href: '#/hilo/' + c.empresa_id }, c.espera ? 'Responder' : 'Ver conversación'))));
+}
+VISTAS.ml = vMLChats;
+
+/* Etiquetas de envío: el Apps Script de Recover (misma cuenta de Mercado Libre) lista los envíos listos para despachar y trae el PDF. */
+async function llamarML(cuerpo) {
+  if (!CFG.mlUrl || !db) throw new Error('Mercado Libre no está conectado en este CRM');
+  const r = await fetch(CFG.mlUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ token: await tokenSesion() }, cuerpo)) });
+  const j = await r.json().catch(() => ({ ok: false, error: 'Respuesta rara de Google (' + r.status + ')' }));
+  if (!j.ok) throw new Error(j.error || 'Mercado Libre no respondió');
+  return j;
+}
+function verPDF(b64, nombre) {   // visor dentro del CRM: ver, imprimir o bajar la etiqueta sin abrir otra pestaña
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const marco = h('iframe', { src: url, title: 'Etiqueta de Mercado Libre', class: 'visor-pdf-marco' });
+  const cerrar = () => { capa.remove(); URL.revokeObjectURL(url); };
+  const capa = h('div', { class: 'visor-pdf', role: 'dialog', 'aria-label': 'Etiqueta para imprimir' },
+    h('div', { class: 'row visor-pdf-barra' },
+      h('button', { type: 'button', onclick: () => { try { marco.contentWindow.focus(); marco.contentWindow.print(); } catch (_) { toast('Usá el botón de imprimir de la etiqueta'); } } }, 'Imprimir'),
+      h('a', { class: 'btn sec', href: url, download: nombre }, ico('download', 18), ' Bajar PDF'),
+      h('button', { type: 'button', class: 'sec', onclick: cerrar }, 'Cerrar')),
+    marco);
+  document.body.append(capa);
+}
+const ML_SUB_ET = { ready_to_print: 'Etiqueta lista para imprimir', printed: 'Etiqueta ya impresa', in_packing_list: 'En preparación', invoice_pending: 'Falta la factura' };
+async function vEtiquetas(app) {
+  app.append(h('h2', {}, 'Etiquetas para imprimir'),
+    h('small', { class: 'intro' }, 'Envíos listos para despachar. Elegí cuáles e "Imprimir": la etiqueta se abre acá mismo.'));
+  const caja = h('div', {}, h('p', { class: 'vacio' }, 'Buscando los envíos en Mercado Libre…')); app.append(caja);
+  let envios;
+  try { envios = (await llamarML({ accion: 'etiquetas_pendientes' })).envios || []; }
+  catch (err) { return caja.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, 'No pude traer los envíos: ' + err.message)); }
+  if (!location.hash.startsWith('#/etiquetas')) return;
+  if (!envios.length) return caja.replaceChildren(vacio('No hay envíos para despachar ahora.', 'check'));
+  const elegidos = new Set(envios.filter(x => x.subestado !== 'printed').map(x => x.envio_id));
+  const boton = h('button', { type: 'button' });
+  const pintarBoton = () => { boton.textContent = elegidos.size ? 'Imprimir ' + (elegidos.size === 1 ? '1 etiqueta' : elegidos.size + ' etiquetas') : 'Elegí al menos una'; boton.disabled = !elegidos.size; };
+  const imprimir = async (ids, b) => {
+    const antes = b.textContent; b.disabled = true; b.textContent = 'Trayendo la etiqueta…';
+    try { const j = await llamarML({ accion: 'etiqueta_pdf', envio_ids: ids }); verPDF(j.pdf, 'etiquetas-ml-' + hoy() + '.pdf'); }
+    catch (err) { toast('No pude traer la etiqueta: ' + err.message); }
+    finally { b.disabled = false; b.textContent = antes; if (b === boton) pintarBoton(); }
+  };
+  boton.onclick = () => imprimir([...elegidos], boton);
+  pintarBoton();
+  caja.replaceChildren(h('div', { class: 'row' }, boton), ...envios.map(x => {
+    const tilde = h('input', { type: 'checkbox', checked: elegidos.has(x.envio_id), 'aria-label': 'Elegir el envío de ' + (x.comprador || 'este comprador'),
+      onchange: ev => { ev.target.checked ? elegidos.add(x.envio_id) : elegidos.delete(x.envio_id); pintarBoton(); } });
+    const uno = h('button', { type: 'button', class: 'sec' }, 'Imprimir esta');
+    uno.onclick = () => imprimir([x.envio_id], uno);
+    return h('div', { class: 'card ml-etiqueta' },
+      h('label', { class: 'row' }, tilde, h('b', { class: 'sp' }, x.comprador || 'Comprador'), h('small', {}, x.fecha ? fmtF(String(x.fecha).slice(0, 10)) : '')),
+      h('small', {}, x.items || ''),
+      h('div', { class: 'row' }, h('span', { class: 'chip' + (x.subestado === 'printed' ? '' : ' warn') }, ML_SUB_ET[x.subestado] || 'Listo para despachar'),
+        x.limite ? h('small', {}, 'Despachar antes del ' + fmtF(String(x.limite).slice(0, 10))) : null),
+      h('small', { class: 'ml-meta' }, 'Orden ' + x.orden + ' · envío ' + x.envio_id),
+      h('div', { class: 'row' }, uno));
+  }));
+}
+VISTAS.etiquetas = vEtiquetas;
