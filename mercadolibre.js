@@ -204,13 +204,27 @@ function fichaEnvioML(x) {   // hoja 10×15 armada como la etiqueta de ML (sin e
     + '<div class="aviso">Ficha del CRM de Recover con el mismo código de barras del envío. No tiene el QR de seguridad de Mercado Libre: para despachar en la agencia usá la etiqueta oficial.</div>'
     + '</div></body></html>';
 }
+// 22/12: cuántos envíos de ML hay para despachar, para el cuadro de Hoy. Se consulta a Mercado Libre como mucho cada 15 min
+// (queda guardado en este navegador) y, cuando llega la respuesta, Hoy se vuelve a dibujar.
+const ENV_ML_KEY = 'recover-envios-ml';
+let ENV_ML_PIDIENDO = false;
+function guardarEnviosML(envios) { try { localStorage.setItem(ENV_ML_KEY, JSON.stringify({ t: Date.now(), n: envios.length, limite: envios.map(x => x.limite).filter(Boolean).sort()[0] || null })); } catch (_) {} }
+function enviosMLPendientes() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(ENV_ML_KEY) || 'null'); } catch (_) {}
+  if ((!c || Date.now() - c.t > 15 * 6e4) && !ENV_ML_PIDIENDO && CFG.mlUrl && db) {
+    ENV_ML_PIDIENDO = true;
+    llamarML({ accion: 'etiquetas_pendientes' }).then(j => { const antes = c ? c.n : 0; guardarEnviosML(j.envios || []); if ((j.envios || []).length !== antes && /^#\/(hoy)?$|^$/.test(location.hash)) ruta(); })
+      .catch(() => {}).finally(() => { ENV_ML_PIDIENDO = false; });
+  }
+  return c || { n: 0 };
+}
 const ML_SUB_ET = { ready_to_print: 'Etiqueta lista para imprimir', printed: 'Etiqueta ya impresa', in_packing_list: 'En preparación', invoice_pending: 'Falta la factura' };
 async function vEtiquetas(app) {
   app.append(h('h2', {}, 'Etiquetas para imprimir'),
     h('small', { class: 'intro' }, 'Envíos listos para despachar. Elegí cuáles e "Imprimir": la etiqueta se abre acá mismo.'));
   const caja = h('div', {}, h('p', { class: 'vacio' }, 'Buscando los envíos en Mercado Libre…')); app.append(caja);
   let envios, recientes;
-  try { const j = await llamarML({ accion: 'etiquetas_pendientes' }); envios = j.envios || []; recientes = j.recientes || []; }
+  try { const j = await llamarML({ accion: 'etiquetas_pendientes' }); envios = j.envios || []; recientes = j.recientes || []; guardarEnviosML(envios); }
   catch (err) { return caja.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, 'No pude traer los envíos: ' + err.message)); }
   if (!location.hash.startsWith('#/etiquetas')) return;
   // últimos envíos que ya salieron (para ver cómo quedan y cuándo se despacharon)

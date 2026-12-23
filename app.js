@@ -601,7 +601,8 @@ function vHoy(app) {
     kpi(venc.length, 'seguimientos vencidos', venc.length ? 'bad' : 'ok', '#/tareas'), kpi(deHoy.length, 'tareas de hoy', deHoy.length ? 'warn' : '', '#/tareas'),
     kpi(resp.length, 'respondieron (a atender)', resp.length ? 'warn' : '', '#/claudio'), kpi(nPend, 'con catálogo u oferta', '', '#/pipeline'),
     kpi(vHoyL.length ? pesos(vHoyL.reduce((a, v) => a + v.total, 0)) : '0', 'ventas de hoy', '', '#/ventas'), kpi(faltaPago, 'ventas con falta de pago', faltaPago ? 'bad' : '', '#/ventas/falta'), kpi(paraEnviar, 'pagadas para enviar', paraEnviar ? 'warn' : '', '#/ventas/enviar'),
-    (n => n ? kpi(n, 'Mercado Libre sin responder', 'warn', '#/ml') : null)(typeof pendientesML === 'function' ? pendientesML() : 0)));   // 22/12: preguntas y chats de ventas de ML
+    (n => n ? kpi(n, 'Mercado Libre sin responder', 'warn', '#/ml') : null)(typeof pendientesML === 'function' ? pendientesML() : 0),
+    (e => e.n ? kpi(e.n, (e.n === 1 ? 'envío de ML para despachar' : 'envíos de ML para despachar') + (e.limite ? ' · antes del ' + fhML(e.limite) : ''), Date.parse(e.limite) - Date.now() < 12 * 36e5 ? 'bad' : 'warn', '#/etiquetas') : null)(typeof enviosMLPendientes === 'function' ? enviosMLPendientes() : { n: 0 })));   // 22/12   // 22/12: preguntas y chats de ventas de ML
   if (window.franjaClaudio) app.append(franjaClaudio());
   app.append(h('h2', {}, 'Vencidos'), ...(venc.length ? venc.map(x => tareaFila(x)) : [vacio('Nada vencido', 'check')]));
   app.append(h('h2', {}, 'Hoy'), ...(deHoy.length ? deHoy.map(x => tareaFila(x)) : [vacio('Nada para hoy', 'calendar')]));
