@@ -5,12 +5,14 @@
    si había cambios: ~1 s en cada apertura, y con mala señal mucho más. La versión nueva llega con un sw.js nuevo (VERSION
    distinta): el navegador lo revisa en cada apertura, baja TODA la carcasa junta (nunca se mezclan archivos de dos versiones)
    y la app se recarga sola si recién abriste o cuando volvés a ella (ui.js). */
-const VERSION = 'recover-crm-v103';
+const VERSION = 'recover-crm-v104';
 const CARCASA = ['./', 'index.html', 'app.js', 'ui.js', 'secciones.js', 'seguimiento.js', 'embajadores.js','importar.js','rendimiento.js','cotizacion-pdf.js','duplicados.js','cobros.js','finanzas.js','mercadolibre.js','rapidas.js','embudo.js','claudio.js','interfaz.js','interfaz.css','celular.css','chat.css','config.js','styles.css','futuro.css', 'logo.png', 'manifest.webmanifest', 'icon-192.png'];
 const EN_CARCASA = new Set(CARCASA.map(x => new URL(x, location).pathname));
 // cache 'reload': cada archivo directo de GitHub, nunca la copia que el navegador guardó de la versión anterior
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(CARCASA.map(x => new Request(x, { cache: 'reload' })))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// 22/12: el CRM de MXC está en el mismo dominio (v5khkyk8kb-sketch.github.io/mxc-crm/) y comparte el lugar de las copias guardadas:
+// solo se borran las copias viejas de Recover (antes se borraban también las de MXC).
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('recover-crm-') && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.includes('/data/')) return;
