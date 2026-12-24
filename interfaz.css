@@ -276,3 +276,13 @@ input[type=checkbox][role=switch]:disabled{opacity:.6}
 .prosp-dm{border-top:1px solid var(--border);padding-top:10px;margin-top:10px}
 .prosp-texto{margin:6px 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
 .prosp-aviso{display:block;margin-top:6px;color:var(--peligro,#b45309)}
+/* Mandar fotos por WhatsApp (24/12) */
+.fotos-wa{max-width:560px}
+.fotos-grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:6px 0 10px}
+.foto-op{position:relative;display:flex;flex-direction:column;gap:4px;cursor:pointer;border:2px solid transparent;border-radius:10px;padding:4px}
+.foto-op img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#eee}
+.foto-op small{font-size:11px;line-height:1.2}
+.foto-op input{position:absolute;top:8px;left:8px;width:20px;height:20px}
+.foto-op:has(input:checked),.foto-op.elegida{border-color:var(--acento,#0a84ff)}
+.foto-op.elegida button{position:absolute;top:6px;right:6px;padding:2px 6px}
+.fotos-wa textarea{width:100%;margin-top:8px}

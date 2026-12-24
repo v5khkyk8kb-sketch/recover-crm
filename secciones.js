@@ -674,7 +674,7 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
   } }, [ico('next', 18), ' Enviar']);
   canal.addEventListener('change', pintar); pintar();
   ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); enviar.click(); } });
-  const herr = [ia.boton, ...extras].filter(Boolean);
+  const herr = [ia.boton, ...extras, op.chat && typeof botonFotosWA === 'function' ? botonFotosWA(e, ta, canal, key) : null].filter(Boolean);
   const rapidas = typeof chipsRapidas === 'function' ? chipsRapidas(e, ta) : null;
   if (op.chat) {
     // la caja crece con el texto (de 1 a ~6 renglones), como en WhatsApp. _ajustar lo usan los que cargan texto sin teclear (borradores)
@@ -784,7 +784,8 @@ function fotoChat(camino) {
   // celular: la foto tarda en llegar y empuja el chat para arriba; si estabas al final, se vuelve a bajar a lo último
   img.addEventListener('load', () => { if (document.body.dataset.vista === 'hilo' && menuMovil() && innerHeight + scrollY >= document.documentElement.scrollHeight - 450) alFinalDelChat(); });
   const c = FOTO_URL.get(camino);
-  if (c && c.vence > Date.now()) img.src = c.url;
+  if (/^https:\/\//.test(camino)) img.src = camino;   // foto de la web mandada desde el CRM (24/12): link público
+  else if (c && c.vence > Date.now()) img.src = c.url;
   else db.storage.from('chat').createSignedUrl(camino, 3600).then(({ data, error }) => {
     if (error || !data) return falla();
     FOTO_URL.set(camino, { url: data.signedUrl, vence: Date.now() + 50 * 6e4 }); img.src = data.signedUrl;
