@@ -3,7 +3,7 @@
    El texto que está escrito en la caja va como pie de la primera foto. Mismas reglas que el texto: solo dentro de las 24 h. */
 const FOTOS_WEB = [
   ['clasico-medidas-80x80x180.jpg', 'Sauna Clásico con medidas (80 × 80 × 180 cm)'],
-  ['hexagonal-gimnasio.jpg', 'Saunas Hexagonal en un gimnasio'],
+  ['hexagonal-gimnasio.jpg', 'Saunas Hexagonal en un gimnasio (color azul)'],
   ['piscina-redonda.jpg', 'Piscina circular premium (con tapa)'],
   ['piscina-ovalada.jpg', 'Piscina ovalada armada'],
   ['piscina-400l.jpg', 'Piscina ovalada (producto)'],
@@ -90,7 +90,7 @@ function dialogoFotosWA(e, ta, key) {
     h('h3', {}, 'Mandar fotos a ' + e.nombre),
     h('small', {}, 'Fotos de la web de Recover:'), grilla,
     h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => archivo.click() }, ico('image', 16), ' Subir fotos del celu o la compu'), archivo), propias,
-    pie, cuenta, h('div', { class: 'row' }, ir, h('button', { class: 'sec', type: 'button', onclick: () => cerrar() }, 'Cancelar')));
+    pie, h('small', {}, 'El texto va debajo de la primera foto que tocás: tocá primero la del producto del que hablás.'), cuenta, h('div', { class: 'row' }, ir, h('button', { class: 'sec', type: 'button', onclick: () => cerrar() }, 'Cancelar')));
   fondo.append(caja); fondo.addEventListener('click', ev => { if (ev.target === fondo) cerrar(); });
   document.body.append(fondo); document.addEventListener('keydown', teclaEsc, true); capaAbrir('fotos', () => cerrar(true)); caja.focus();
   pintarCuenta();
