@@ -892,6 +892,7 @@ function vHilo(app, id) {
   const info = h('div', { class: 'chat-info' + (INFO_HILO === e.id ? ' abierta' : ''), id: 'chat-info' }, datosHilo(e, hl), h('div', {}, chips(e)), acciones);
   der.append(volver('#/bandeja', 'Bandeja'), h('h2', {}, e.nombre), cabeceraHilo(e, hl, info), info);
   if (blq) der.append(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 20), h('div', {}, 'No contactar: ' + (e.no_contactar_motivo || '') + '. No se puede enviar.')));
+  if (typeof botEnHilo === 'function') { const bot = botEnHilo(e, hl); if (bot) der.append(bot); }   // bot de ventas (bot-panel.js): estado en este chat, interruptor y borrador pendiente
   requestAnimationFrame(() => { const s = $('.izq .hilo.sel'); s && s.scrollIntoView({ block: 'nearest' }); });
   const avs = avisos().filter(a => a.emp === e.id && a.tipo !== 'Tarea vencida' && a.tipo !== 'Pago'), av = avs.find(a => a.key.startsWith('resp:')) || avs[0];   // el cobro se resuelve en Claudio/Ventas, no al contestar
   if (av && !blq) der.append(h('div', { class: 'card aviso p' + av.p }, chipP(av.p), h('p', { class: 'razon' }, ico('sparkles', 18), h('span', {}, av.razon)),
@@ -1101,7 +1102,7 @@ let MENU_FIRMA = '';   // el menÃº y la barra de abajo se rearman solo si cambiÃ
 function marcarMenu(v) {
   const cont = $('#menu-items'); if (!cont) return;
   const av = avisos(), tareasV = S.tareas.filter(t => !t.hecha && t.vence && t.vence < hoy()).length, sinR = hilos().filter(x => x.ultDir === 'in' && atendible(x.e)).length;
-  const badge = { claudio: av.filter(a => a.p <= 1).length, bandeja: sinR, tareas: tareasV, seguimiento: typeof segPendientes === 'function' ? segPendientes().length : 0, embajadores: typeof embPendientes === 'function' ? embPendientes().length : 0, ml: typeof pendientesML === 'function' ? pendientesML() : 0 };
+  const badge = { claudio: av.filter(a => a.p <= 1).length, bandeja: sinR, tareas: tareasV, seguimiento: typeof segPendientes === 'function' ? segPendientes().length : 0, embajadores: typeof embPendientes === 'function' ? embPendientes().length : 0, ml: typeof pendientesML === 'function' ? pendientesML() : 0, bot: typeof botPendientes === 'function' ? botPendientes() : 0 };
   const activo = ALIAS[v] || v, plano = MENU.flatMap(([, l]) => l), firma = activo + JSON.stringify(badge);
   if (firma !== MENU_FIRMA || !cont.firstChild || !$('#tabs').firstChild) { MENU_FIRMA = firma;
   cont.replaceChildren(h('div', { class: 'marca' }, h('img', { src: 'logo.png', alt: 'Recover' }), h('small', {}, 'CRM')),
