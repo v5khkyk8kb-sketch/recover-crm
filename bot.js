@@ -12,7 +12,7 @@ const BOT_CAMPOS = [
   ['retiro', 'Dirección y retiro', 'Dónde se retira y cómo coordinar.'],
   ['envios', 'Envíos y zonas', 'A dónde llegan, con qué y cuánto cuesta en cada zona.'],
   ['plazos', 'Plazos de entrega', 'Cuánto demora cada tipo de producto desde que se confirma el pago.'],
-  ['pagos', 'Formas de pago', 'Medios de pago, recargos, seña. Los datos de la cuenta para transferir NO van acá: los pasa una persona.'],
+  ['pagos', 'Formas de pago', 'Medios de pago, recargos, seña. Si querés que el bot pase él mismo los datos para transferir, pegalos acá completos (banco, titular, cuenta, moneda): los copia tal cual. Si no están, le pasa el chat a una persona.'],
   ['garantia', 'Garantía y devoluciones', 'Qué cubre y por cuánto tiempo. Un reclamo siempre pasa a una persona.'],
   ['gimnasios', 'Oferta para gimnasios y clubes', 'El bot la cuenta sin prometer un porcentaje: el número lo confirmás vos.'],
   ['otros', 'Otros datos', 'Instalación, uso, mantenimiento, sesiones a domicilio… lo que te pregunten seguido.']];
@@ -56,13 +56,19 @@ function botPrecioTexto(p) {
   const dia = pr.hasta ? ' hasta el ' + Number(pr.hasta.slice(8, 10)) + '/' + Number(pr.hasta.slice(5, 7)) + ' inclusive' : '';
   return 'PROMOCIÓN ' + pesos(pr.precio) + dia + ' (precio de lista ' + pesos(p.precio) + ')';
 }
+/* Con 3 unidades o menos el bot lo sabe y lo puede decir (igual que conocimiento.mjs → pocasUnidades). */
+function botPocasUnidades(p) {
+  const n = Number(p.stock);
+  if (p.ofrecible === false || p.categoria === 'sesion' || p.stock == null || !(n > 0) || n > 3) return '';
+  return n === 1 ? ' (queda 1 unidad)' : ' (quedan ' + n + ' unidades)';
+}
 function botContexto(info, prod) {
   const out = ['PRODUCTOS (precios en pesos uruguayos; lo que no figura acá no existe)'];
   const cats = [...new Set(prod.map(p => p.categoria || 'otros'))];
   for (const c of cats) {
     out.push('', (BOT_CAT[c] || 'Otros') + ':');
     for (const p of prod.filter(x => (x.categoria || 'otros') === c)) {
-      out.push('- ' + p.nombre + ' · ' + botPrecioTexto(p) + ' · ' + botStockTexto(p));
+      out.push('- ' + p.nombre + ' · ' + botPrecioTexto(p) + ' · ' + botStockTexto(p) + botPocasUnidades(p));
       if ((p.bot_notas || '').trim()) out.push('  ' + p.bot_notas.trim().replace(/\n+/g, '\n  '));
     }
   }

@@ -12,8 +12,8 @@
 
 const BP_SQL = { base: 'db/conexiones/bot-01-base.sql', enganche: 'db/conexiones/bot-02-enganche.sql', panel: 'db/conexiones/bot-04-panel.sql' };
 const BP_CANALES = ['whatsapp', 'instagram', 'facebook'];
-const BP_TABS = [['', 'Control'], ['borradores', 'Borradores'], ['chats', 'Chats'], ['bajas', 'Bajas'], ['registro', 'Registro y gasto'], ['sabe', 'Lo que sabe']];
-const BP_BASE = { activo: false, modo: 'borrador', canales: { whatsapp: false, instagram: false, facebook: false }, modelo: 'claude-haiku-5-5', espera_segundos: 20, tope_diario_usd: 1, pausa_manual_horas: 12, solo_contactos: [] };
+const BP_TABS = [['', 'Control'], ['ventas', 'Ventas'], ['borradores', 'Borradores'], ['chats', 'Chats'], ['bajas', 'Bajas'], ['registro', 'Registro y gasto'], ['sabe', 'Lo que sabe']];
+const BP_BASE = { activo: false, modo: 'borrador', canales: { whatsapp: false, instagram: false, facebook: false }, modelo: 'claude-haiku-5-5', espera_segundos: 20, tope_diario_usd: 1, pausa_manual_horas: 12, solo_contactos: [], automatico_solo: [] };
 const BP_MOTIVO = { respuesta_manual: 'Respondiste a mano', reclamo: 'Reclamo', devolucion: 'Devolución', pago: 'Problema con un pago', salud: 'Pregunta de salud o contraindicaciones',
   descuento: 'Pide un descuento', adjunto: 'Mandó un audio o una imagen', pide_persona: 'Pidió hablar con una persona', falta_dato: 'Faltaba un dato en la base', cierre: 'Quiere cerrar la compra',
   duda: 'El bot tuvo una duda', baja: 'Pidió no recibir más mensajes', bucle: 'Puede ser otro bot (bucle)', derivar: 'Lo pasó a una persona', fuera_de_ventana: 'Pasaron las 24 h de Meta' };
@@ -34,7 +34,13 @@ const bpLocal = v => { const d = new Date(v); if (isNaN(d)) return ''; const p =
 const bpCuando = v => v ? cuandoLargo(bpLocal(v)) : '';
 const bpFecha = f => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(String(f)) ? f : String(f).replace(' ', 'T') + (String(f).length > 10 ? '-03:00' : ''));   // "2026-12-25 14:32" (hora de acá) o ISO con zona
 const bpUsd = n => 'US$ ' + (+n || 0).toFixed((+n || 0) > 0 && (+n || 0) < 0.1 ? 4 : 2);
-const bpNormal = v => { const o = v && typeof v === 'object' ? v : {}; return { ...BP_BASE, ...o, canales: { ...BP_BASE.canales, ...(o.canales || {}) }, solo_contactos: Array.isArray(o.solo_contactos) ? o.solo_contactos.map(Number).filter(Number.isFinite) : [] }; };
+const bpIds = v => Array.isArray(v) ? v.map(Number).filter(Number.isFinite) : [];
+const bpNormal = v => { const o = v && typeof v === 'object' ? v : {}; return { ...BP_BASE, ...o, canales: { ...BP_BASE.canales, ...(o.canales || {}) }, solo_contactos: bpIds(o.solo_contactos), automatico_solo: bpIds(o.automatico_solo) }; };
+// Modo automático: el bot manda solo. Con `automatico_solo` (lista de fichas) manda solo en esos chats y en el resto deja borradores.
+const bpAutoEn = (c, id) => c.modo === 'automatico' && (!c.automatico_solo.length || c.automatico_solo.includes(+id));
+const bpQueHace = c => c.modo !== 'automatico' ? 'Lee lo que entra y deja la respuesta sugerida en Borradores. No se manda nada hasta que lo aprobás.'
+  : c.automatico_solo.length ? 'Responde solo, sin esperarte, únicamente en: ' + c.automatico_solo.map(bpNombre).join(', ') + '. En los demás chats deja la respuesta en Borradores para que la apruebes.'
+  : 'Responde solo, sin esperarte. Si tiene que pasarle el chat a una persona, le avisa al cliente, se pausa en ese chat y te deja la alerta.';
 const bpFaltaFn = m => /function .* does not exist|could not find the function|schema cache/i.test(String(m || ''));
 const bpEnPantalla = () => /^#\/(bot|hilo)/.test(location.hash);
 const bpRepintar = () => { if (bpEnPantalla()) ruta(); };
@@ -45,12 +51,14 @@ function bpCargar(forzar) {
   if (!forzar && BP && Date.now() - BP.t < 20e3) return Promise.resolve(BP);
   if (BP_CARGA) return BP_CARGA;
   BP_CARGA = (async () => {
-    const [cfg, borr, chats, gasto, sonda] = await Promise.all([
+    const [cfg, borr, chats, gasto, sonda, vent] = await Promise.all([
       db.from('config').select('valor').eq('clave', 'bot').maybeSingle(),
       db.from('bot_borradores').select('id,empresa_id,canal,texto,razon,nota_equipo,tipo,hasta_mensaje,estado,detalle,creado,resuelto_en').in('estado', ['pendiente', 'enviando', 'error']).order('creado', { ascending: false }).limit(200),
       db.from('bot_chats').select('empresa_id,canal,activo,pausado,pausa_motivo,pausado_en,pausa_hasta,revisar,revisar_motivo,actualizado').order('actualizado', { ascending: false }).limit(500),
       db.rpc('bot_gasto_hoy'),
-      db.rpc('bot_resumen_dias', { p_dias: 1 })]);   // de paso avisa si falta instalar bot-04-panel.sql
+      db.rpc('bot_resumen_dias', { p_dias: 1 }),   // de paso avisa si falta instalar bot-04-panel.sql
+      // Ventas que cerró el bot (bot-05-ventas.sql). Las que todavía se están armando no se muestran.
+      db.from('bot_ventas').select('id,empresa_id,canal,estado,nombre,telefono,direccion,productos,forma_pago,pago_avisado,pago_avisado_en,nota,creado,cerrada_en,actualizado').neq('estado', 'armando').order('id', { ascending: false }).limit(150)]);
     if (cfg.error) throw new Error(cfg.error.message);
     const err = (borr.error && borr.error.message) || (chats.error && chats.error.message) || '';
     let falta = null;
@@ -60,7 +68,7 @@ function bpCargar(forzar) {
       else throw new Error(err);
     }
     const antes = BP, nAntes = botPendientes();
-    BP = { cfg: bpNormal(cfg.data && cfg.data.valor), hayCfg: !!(cfg.data && cfg.data.valor), borradores: borr.data || [], chats: chats.data || [], gasto: gasto.error ? null : +gasto.data || 0, falta, faltaPanel: !falta && !!sonda.error && bpFaltaFn(sonda.error.message), t: Date.now() };
+    BP = { cfg: bpNormal(cfg.data && cfg.data.valor), hayCfg: !!(cfg.data && cfg.data.valor), borradores: borr.data || [], chats: chats.data || [], gasto: gasto.error ? null : +gasto.data || 0, ventas: vent.error ? [] : vent.data || [], faltaVentas: !!vent.error, falta, faltaPanel: !falta && !!sonda.error && bpFaltaFn(sonda.error.message), t: Date.now() };
     bpAvisarNuevos(antes);
     if (botPendientes() !== nAntes && typeof marcarMenu === 'function') marcarMenu(location.hash.split('/')[1] || 'hoy');   // el número del menú
     return BP;
@@ -68,7 +76,7 @@ function bpCargar(forzar) {
   return BP_CARGA;
 }
 /* El número del menú: borradores esperando + chats que el bot te pasó. */
-function botPendientes() { return BP ? BP.borradores.filter(b => b.estado === 'pendiente').length + BP.chats.filter(c => c.revisar).length : 0; }
+function botPendientes() { return BP ? BP.borradores.filter(b => b.estado === 'pendiente').length + BP.chats.filter(c => c.revisar).length + (BP.ventas || []).filter(v => v.estado === 'nueva').length : 0; }
 function bpAvisarNuevos(antes) {
   if (!antes) return;
   const clave = c => c.empresa_id + '|' + c.canal, ya = new Set(antes.chats.filter(c => c.revisar).map(clave));
@@ -125,7 +133,7 @@ async function vBotPanel(app, arg) {
   const tab = BP_TABS.some(([k]) => k === (arg || '')) ? (arg || '') : '';
   const tabs = h('nav', { class: 'chips-filtro bp-tabs', 'aria-label': 'Secciones del bot' });
   const pintarTabs = () => {
-    const n = { borradores: BP ? BP.borradores.filter(b => b.estado === 'pendiente').length : 0, chats: BP ? BP.chats.filter(c => c.revisar).length : 0 };
+    const n = { borradores: BP ? BP.borradores.filter(b => b.estado === 'pendiente').length : 0, chats: BP ? BP.chats.filter(c => c.revisar).length : 0, ventas: BP ? (BP.ventas || []).filter(v => v.estado === 'nueva').length : 0 };
     tabs.replaceChildren(...BP_TABS.map(([k, t]) => h('a', { href: '#/bot' + (k ? '/' + k : ''), class: 'chip' + (k === tab ? ' activo' : ''), 'aria-current': k === tab ? 'page' : null }, t, n[k] ? h('em', {}, n[k]) : null)));
   };
   pintarTabs();
@@ -134,7 +142,7 @@ async function vBotPanel(app, arg) {
   if (tab === 'sabe') { if (db) bpCargar().then(pintarTabs).catch(() => {}); return vBot(app, { sinTitulo: true }); }
   const zona = h('div', { class: 'bp-zona' }, esqueleto(4)); app.append(zona);
   if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
-  const vistas = { '': bpControl, borradores: bpBorradores, chats: bpChats, bajas: bpBajas, registro: bpRegistro };
+  const vistas = { '': bpControl, ventas: bpVentas, borradores: bpBorradores, chats: bpChats, bajas: bpBajas, registro: bpRegistro };
   const pintar = () => {
     if (!zona.isConnected) return; pintarTabs(); if (BP.falta) return zona.replaceChildren(bpFaltaAviso());
     aviso.replaceChildren(...(BP.faltaPanel ? [h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Falta correr ' + BP_SQL.panel + ' en Supabase (SQL Editor). Sin eso no se pueden aprobar ni descartar borradores, ni reanudar chats.'))] : []));
@@ -158,7 +166,7 @@ function bpControl(zona, pintar) {
   const quienes = solo.length ? solo.map(bpNombre).join(', ') : '';
   const estado = !c.activo ? h('div', { class: 'banner info' }, ico('bell', 18), h('div', {}, 'El bot está apagado: no lee ni sugiere nada.' + (pend ? ' Quedaron ' + pend + ' borradores de antes: los podés aprobar o descartar igual.' : '')))
     : !on.length ? h('div', { class: 'banner warn', role: 'alert' }, ico('bell', 18), h('div', {}, 'El bot está prendido pero no tiene ningún canal prendido: no va a hacer nada.'))
-    : h('div', { class: 'banner warn' }, ico('bell', 18), h('div', {}, 'Prendido en modo ' + (c.modo === 'automatico' ? 'automático' : 'borrador') + ' para ' + on.map(bpCanal).join(', ') + (quienes ? ', solo para ' + quienes + ' (modo de prueba)' : ', para todos los chats') + '. Lee lo que entra y deja la respuesta sugerida en Borradores. No se manda nada hasta que lo aprobás.'));
+    : h('div', { class: 'banner warn' }, ico('bell', 18), h('div', {}, 'Prendido en modo ' + (c.modo === 'automatico' ? 'automático' : 'borrador') + ' para ' + on.map(bpCanal).join(', ') + (quienes ? ', solo para ' + quienes + ' (modo de prueba)' : ', para todos los chats') + '. ' + bpQueHace(c)));
   const tope = +c.tope_diario_usd || 0, g = BP.gasto;
   const kpis = h('div', { class: 'kpis' }, kpi(pend, pend === 1 ? 'borrador para aprobar' : 'borradores para aprobar', pend ? 'warn' : 'ok', '#/bot/borradores'),
     kpi(rev, rev === 1 ? 'chat para que veas vos' : 'chats para que veas vos', rev ? 'bad' : 'ok', '#/bot/chats'),
@@ -169,7 +177,7 @@ function bpControl(zona, pintar) {
     if (v && !BP_CANALES.some(k => BP.cfg.canales[k])) { toast('Prendé primero al menos un canal'); return false; }
     if (v && !confirm('Vas a prender el bot en modo ' + (BP.cfg.modo === 'automatico' ? 'automático' : 'borrador') + ' para ' + BP_CANALES.filter(k => BP.cfg.canales[k]).map(bpCanal).join(', ')
       + (BP.cfg.solo_contactos.length ? ', solo para: ' + BP.cfg.solo_contactos.map(bpNombre).join(', ') + '.' : ', para TODOS los chats que escriban.')
-      + '\n\nVa a leer los mensajes nuevos y dejar una respuesta sugerida en Borradores. No le manda nada a nadie hasta que la apruebes.\n\n¿Lo prendo?')) return false;
+      + '\n\n' + bpQueHace(BP.cfg) + '\n\n¿Lo prendo?')) return false;
     const ok = await bpGuardarCfg(x => { x.activo = v; }, v ? 'Bot prendido' : 'Bot apagado'); if (ok) pintar(); return ok;
   });
   const porCanal = BP_CANALES.map(k => bpSwitch(c.canales[k], bpCanal(k), null, async v => {
@@ -177,13 +185,16 @@ function bpControl(zona, pintar) {
   }));
   const modoB = (k, t) => h('button', { type: 'button', class: c.modo === k ? '' : 'sec', 'aria-pressed': String(c.modo === k), onclick: async () => {
     if (BP.cfg.modo === k) return;
-    if (k === 'automatico' && !confirm('En modo automático el bot manda la respuesta sin esperarte.\n\nHoy el envío automático todavía NO está conectado (es el último paso, y se hace con tu permiso): aunque lo elijas, todo sigue quedando como borrador.\n\n¿Guardar igual?')) return;
+    if (k === 'automatico' && !confirm('En modo automático el bot le manda la respuesta al cliente sin esperarte'
+      + (BP.cfg.automatico_solo.length ? ', únicamente en: ' + BP.cfg.automatico_solo.map(bpNombre).join(', ') + ' (en los demás chats sigue dejando borradores).'
+        : BP.cfg.solo_contactos.length ? ', en los chats del modo de prueba: ' + BP.cfg.solo_contactos.map(bpNombre).join(', ') + '.' : ', en TODOS los chats que escriban por los canales prendidos.')
+      + '\n\n¿Lo paso a automático?')) return;
     if (await bpGuardarCfg(x => { x.modo = k; }, 'Modo ' + t.toLowerCase())) pintar();
   } }, t);
   const encendido = h('div', { class: 'card bp-card' }, h('h3', {}, 'Encendido'), general,
     h('div', { class: 'bp-sub' }, h('small', {}, 'Por canal'), ...porCanal),
     h('div', { class: 'bp-sub' }, h('small', {}, 'Modo'), h('div', { class: 'row' }, modoB('borrador', 'Borrador'), modoB('automatico', 'Automático')),
-      h('small', {}, c.modo === 'automatico' ? 'Automático: el envío solo todavía no está conectado, así que por ahora igual deja borradores.' : 'Borrador: el bot propone y vos aprobás, editás o descartás cada respuesta.')),
+      h('small', {}, c.modo === 'automatico' ? 'Automático: ' + bpQueHace(c).replace(/^R/, 'r') : 'Borrador: el bot propone y vos aprobás, editás o descartás cada respuesta.')),
     h('small', {}, 'Por conversación: se apaga desde la pestaña Chats o desde la conversación misma. Si respondés a mano en un chat, el bot se pausa solo ahí. Ojo: las Respuestas automáticas del CRM cuentan como respuesta a mano; en los canales donde uses el bot conviene tenerlas apagadas.'));
 
   // ----- límites -----
@@ -383,6 +394,52 @@ function bpChats(zona, pintar) {
     ...(rev.length + pau.length + apa.length ? [] : [vacio('El bot no tiene ningún chat pausado ni para pasarte.', 'check')]), apagar);
 }
 
+/* ===== Ventas: lo que cerró el bot, para verificar el pago y pasárselo a quien entrega (27/12) =====
+   Pedido: "que el bot nos marque todo en una sección de ventas cerradas: nombre, teléfono, dirección, qué quiere y cómo lo va a
+   abonar, para que lo vayamos verificando y se lo pasemos a la persona que lo entrega o despacha".
+   No toca la sección Ventas del CRM (esa descuenta stock y cuenta la ganancia): la venta de verdad la cargan ustedes al verificar. */
+const BP_VENTA_ESTADO = { nueva: ['Para verificar', 'nc'], verificada: ['Verificada', 'cli'], despachada: ['Despachada', 'p3'], cancelada: ['Cancelada', 'p3'] };
+const bpVentaPago = v => (v.estado === 'verificada' || v.estado === 'despachada' ? 'Pago verificado por el equipo' : v.pago_avisado ? 'Avisó que pagó' + (v.pago_avisado_en ? ' ' + bpCuando(v.pago_avisado_en) : '') + ': falta verificarlo' : /pos|recibir|efectivo/i.test(v.forma_pago || '') ? 'Paga al recibir' : 'Todavía no avisó que pagó');
+function bpVentaTexto(v) {   // lo que se le pasa a quien entrega o despacha
+  return ['Pedido Recover #' + v.id, 'Lleva: ' + (v.productos || 'sin dato'), 'Nombre: ' + (v.nombre || bpNombre(v.empresa_id)), 'Teléfono: ' + (v.telefono || 'sin dato'),
+    'Dirección: ' + (v.direccion || 'sin dato'), 'Pago: ' + (v.forma_pago || 'sin dato') + ' (' + bpVentaPago(v).toLowerCase() + ')', v.nota ? 'Nota: ' + v.nota : null].filter(Boolean).join('\n');
+}
+async function bpVentaCambiar(v, cambios, okTxt) {
+  const { error } = await db.from('bot_ventas').update({ ...cambios, actualizado: new Date().toISOString() }).eq('id', v.id);
+  if (error) { toast('No se guardó: ' + textoError(error.message)); return false; }
+  Object.assign(v, cambios); if (okTxt) toast(okTxt);
+  if (typeof marcarMenu === 'function') marcarMenu(location.hash.split('/')[1] || 'hoy');   // el número del menú
+  return true;
+}
+function bpFilaVenta(v, pintar) {
+  const [et, cl] = BP_VENTA_ESTADO[v.estado] || [v.estado, ''];
+  const dato = (t, x) => h('div', { class: 'bp-dato' }, h('small', {}, t), x ? h('span', {}, x) : h('span', { class: 'bp-falta' }, 'Falta'));
+  const paso = (txt, estado, ok, clase) => h('button', { type: 'button', class: clase || null, onclick: async () => { if (await bpVentaCambiar(v, { estado }, ok)) pintar(); } }, txt);
+  const nota = h('input', { type: 'text', value: v.nota || '', placeholder: 'Nota para el equipo o para quien entrega (opcional)', 'aria-label': 'Nota de la venta de ' + (v.nombre || bpNombre(v.empresa_id)),
+    onchange: async ev => { await bpVentaCambiar(v, { nota: ev.target.value.trim() || null }, 'Nota guardada'); } });
+  return h('div', { class: 'card bp-chat bp-venta' },
+    h('div', { class: 'row' }, h('a', { class: 'sp bp-nombre', href: '#/hilo/' + v.empresa_id }, v.nombre || bpNombre(v.empresa_id)), h('span', { class: 'chip' }, bpCanal(v.canal)),
+      h('span', { class: 'chip ' + cl }, et), v.pago_avisado && v.estado === 'nueva' ? h('span', { class: 'chip gab' }, 'Avisó que pagó') : null),
+    dato('Lleva', v.productos), dato('Cómo paga', v.forma_pago ? v.forma_pago + ' · ' + bpVentaPago(v) : ''), dato('Teléfono', v.telefono), dato('Dirección', v.direccion),
+    h('small', {}, 'Contacto: ' + bpNombre(v.empresa_id) + ' · anotada ' + bpCuando(v.cerrada_en || v.creado)), nota,
+    h('div', { class: 'row bp-acc' }, h('a', { class: 'btn sec', href: '#/hilo/' + v.empresa_id }, 'Abrir conversación'),
+      h('button', { class: 'sec', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(bpVentaTexto(v)); toast('Copiado: pegalo en el chat de quien entrega'); } catch (_) { toast('No se pudo copiar'); } } }, 'Copiar para la entrega'),
+      v.estado === 'nueva' ? paso('Pago verificado', 'verificada', 'Marcada como verificada') : null,
+      v.estado === 'verificada' ? paso('Ya se despachó', 'despachada', 'Marcada como despachada') : null,
+      v.estado === 'nueva' || v.estado === 'verificada' ? paso('Cancelar', 'cancelada', 'Venta cancelada', 'sec') : paso('Volver a "para verificar"', 'nueva', 'Volvió a la lista', 'sec')));
+}
+function bpVentas(zona, pintar) {
+  if (BP.faltaVentas) return zona.replaceChildren(h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Falta correr db/conexiones/bot-05-ventas.sql en Supabase (SQL Editor) para que el bot pueda anotar las ventas.')));
+  const de = e => BP.ventas.filter(v => v.estado === e);
+  const sec = (t, ayuda, l) => l.length ? [h('h3', {}, t + ' (' + l.length + ')'), h('small', { class: 'bp-ayuda' }, ayuda), ...l.map(v => bpFilaVenta(v, pintar))] : [];
+  zona.replaceChildren(h('div', { class: 'row' }, h('small', { class: 'sp' }, 'Las ventas que cerró el bot: quién compra, qué lleva, cómo paga y a dónde va. Verificá el pago y pasale los datos a quien entrega.'), bpActualizar(pintar)),
+    ...sec('Para verificar y entregar', 'El cliente confirmó la compra. Si avisó que pagó, revisá que el pago haya entrado antes de entregar o despachar.', de('nueva')),
+    ...sec('Verificadas: falta despachar', 'El pago está bien. Falta entregar o despachar. Acordate de cargar la venta en Ventas del CRM para que descuente el stock.', de('verificada')),
+    ...sec('Despachadas', 'Ya salieron.', de('despachada').slice(0, 30)),
+    ...sec('Canceladas', 'No se concretaron.', de('cancelada').slice(0, 15)),
+    ...(BP.ventas.length ? [] : [vacio('Todavía no hay ventas cerradas por el bot.', 'check')]));
+}
+
 /* ===== Bajas: quienes pidieron no recibir más mensajes (la marca No contactar del CRM) ===== */
 const bpDelBot = e => /lo anot[oó] el bot/i.test(e.no_contactar_motivo || '');
 function bpBajas(zona, pintar) {
@@ -471,7 +528,7 @@ function botEnHilo(e, hl) {
     const filas = canales.map(k => {
       const chat = BP.chats.find(x => deEste(x) && x.canal === k);
       const estado = !c.activo ? 'apagado en general' : !c.canales[k] ? 'canal apagado' : c.solo_contactos.length && !c.solo_contactos.includes(+e.id) ? 'no atiende este chat (modo de prueba)'
-        : chat && chat.activo === false ? 'apagado en este chat' : chat && chat.pausado ? bpEstadoChat({ ...chat, revisar: false, activo: true }) : chat && chat.revisar ? 'te pasó este chat' : 'atento a este chat (' + (c.modo === 'automatico' ? 'automático' : 'deja borradores') + ')';
+        : chat && chat.activo === false ? 'apagado en este chat' : chat && chat.pausado ? bpEstadoChat({ ...chat, revisar: false, activo: true }) : chat && chat.revisar ? 'te pasó este chat' : 'atento a este chat (' + (bpAutoEn(c, e.id) ? 'responde solo' : 'deja borradores') + ')';
       const sw = h('input', { type: 'checkbox', role: 'switch', checked: !chat || chat.activo !== false, 'aria-label': 'Bot en este chat por ' + bpCanal(k), onchange: async ev => {
         const v = ev.target.checked; ev.target.disabled = true;
         if (!(await bpChatCambiar({ empresa_id: e.id, canal: k }, { activo: v }, v ? 'Bot prendido en este chat' : 'Bot apagado en este chat'))) { ev.target.checked = !v; ev.target.disabled = false; return; }

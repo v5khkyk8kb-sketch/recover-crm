@@ -55,6 +55,12 @@
 .bp-acc{margin-top:4px}
 .bp-mal{color:var(--bad)!important}
 .bp-ayuda{display:block;margin:0 0 8px}
+/* Ventas que cerró el bot: cada dato en su renglón, y bien visible el que falta */
+.bp-venta .bp-dato{display:flex;gap:8px;align-items:baseline}
+.bp-venta .bp-dato small{flex:0 0 84px;opacity:.7}
+.bp-venta .bp-dato span{flex:1;min-width:0;overflow-wrap:anywhere}
+.bp-venta .bp-falta{color:#c0392b;font-weight:600}
+.bp-venta input[type=text]{width:100%}
 .bp-tabla{width:100%;border-collapse:collapse;font-size:14px}
 .bp-tabla th{text-align:left;font-weight:600;color:var(--text-2);font-size:12px;padding:4px 6px}
 .bp-tabla td{padding:6px;border-top:1px solid var(--border)}
