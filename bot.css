@@ -61,6 +61,31 @@
 .bp-venta .bp-dato span{flex:1;min-width:0;overflow-wrap:anywhere}
 .bp-venta .bp-falta{color:#c0392b;font-weight:600}
 .bp-venta input[type=text]{width:100%}
+/* Mejoras: la conversación de prueba (cliente a la izquierda, bot a la derecha) y las indicaciones para el bot */
+.bpm-chat{display:flex;flex-direction:column;gap:8px;min-height:120px;max-height:480px;overflow-y:auto;padding:10px;border:1px solid var(--border);border-radius:var(--r-sm,10px)}
+.bpm-b{max-width:88%;display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:14px;border:1px solid var(--border);background:var(--surface)}
+.bpm-b p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.bpm-b>small:first-child{text-transform:uppercase;letter-spacing:.08em;font-size:10px}
+.bpm-b.in{align-self:flex-start}
+.bpm-b.out{align-self:flex-end;border-color:var(--brand)}
+.bpm-b.nota{border-style:dashed}
+.bpm-b .row{margin-top:2px}
+.bpm-callo{font-style:italic;color:var(--text-2)}
+.bpm-esc{align-self:flex-end}
+.bpm-vacio{margin:auto;text-align:center}
+.bpm-det summary{cursor:pointer;font-size:13px;color:var(--text-2)}
+.bpm-det .cita{margin:6px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bpm-desc{padding:4px 0}
+.bpm-ops{flex-wrap:wrap}
+.bpm-ops select{width:auto;flex:0 0 auto}
+.bpm-ops input[type=text]{flex:1;min-width:160px;width:auto}
+.bpm-redactar{align-items:flex-end}
+.bpm-redactar textarea{flex:1;min-width:0}
+.bpm-form textarea{width:100%}
+.bpm-ind{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--border)}
+.bpm-ind p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.bpm-ind.off p.sp{color:var(--text-2);text-decoration:line-through}
+.bpm-ind>.row:first-child{align-items:flex-start;gap:12px}
 .bp-tabla{width:100%;border-collapse:collapse;font-size:14px}
 .bp-tabla th{text-align:left;font-weight:600;color:var(--text-2);font-size:12px;padding:4px 6px}
 .bp-tabla td{padding:6px;border-top:1px solid var(--border)}

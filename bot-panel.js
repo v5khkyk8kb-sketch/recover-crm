@@ -12,7 +12,7 @@
 
 const BP_SQL = { base: 'db/conexiones/bot-01-base.sql', enganche: 'db/conexiones/bot-02-enganche.sql', panel: 'db/conexiones/bot-04-panel.sql' };
 const BP_CANALES = ['whatsapp', 'instagram', 'facebook'];
-const BP_TABS = [['', 'Control'], ['ventas', 'Ventas'], ['borradores', 'Borradores'], ['chats', 'Chats'], ['bajas', 'Bajas'], ['registro', 'Registro y gasto'], ['sabe', 'Lo que sabe']];
+const BP_TABS = [['', 'Control'], ['ventas', 'Ventas'], ['borradores', 'Borradores'], ['chats', 'Chats'], ['mejoras', 'Mejoras'], ['bajas', 'Bajas'], ['registro', 'Registro y gasto'], ['sabe', 'Lo que sabe']];
 const BP_BASE = { activo: false, modo: 'borrador', canales: { whatsapp: false, instagram: false, facebook: false }, modelo: 'claude-haiku-5-5', espera_segundos: 20, tope_diario_usd: 1, pausa_manual_horas: 12, solo_contactos: [], automatico_solo: [] };
 const BP_MOTIVO = { respuesta_manual: 'Respondiste a mano', reclamo: 'Reclamo', devolucion: 'Devolución', pago: 'Problema con un pago', salud: 'Pregunta de salud o contraindicaciones',
   descuento: 'Pide un descuento', adjunto: 'Mandó un audio o una imagen', pide_persona: 'Pidió hablar con una persona', falta_dato: 'Faltaba un dato en la base', cierre: 'Quiere cerrar la compra',
@@ -142,7 +142,7 @@ async function vBotPanel(app, arg) {
   if (tab === 'sabe') { if (db) bpCargar().then(pintarTabs).catch(() => {}); return vBot(app, { sinTitulo: true }); }
   const zona = h('div', { class: 'bp-zona' }, esqueleto(4)); app.append(zona);
   if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
-  const vistas = { '': bpControl, ventas: bpVentas, borradores: bpBorradores, chats: bpChats, bajas: bpBajas, registro: bpRegistro };
+  const vistas = { '': bpControl, ventas: bpVentas, borradores: bpBorradores, chats: bpChats, mejoras: bpMejoras, bajas: bpBajas, registro: bpRegistro };
   const pintar = () => {
     if (!zona.isConnected) return; pintarTabs(); if (BP.falta) return zona.replaceChildren(bpFaltaAviso());
     aviso.replaceChildren(...(BP.faltaPanel ? [h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Falta correr ' + BP_SQL.panel + ' en Supabase (SQL Editor). Sin eso no se pueden aprobar ni descartar borradores, ni reanudar chats.'))] : []));
@@ -440,6 +440,188 @@ function bpVentas(zona, pintar) {
     ...(BP.ventas.length ? [] : [vacio('Todavía no hay ventas cerradas por el bot.', 'check')]));
 }
 
+/* ===== Mejoras: probar el bot sin mandarle nada a nadie y dejarle indicaciones (28/12) =====
+   Pedido: "quiero que el bot tenga una sección de mejoras en el CRM para poder ir puliendo el bot con Joaquín, mismo desde el CRM.
+   Así no tenemos que depender de mi chat contigo y ambos podemos probarlo y pulirlo mismo desde ahí".
+   Dos partes:
+   - Probar el bot: una conversación de mentira. Responde el mismo bot que atiende los chats (función bot-responder, modo "probar"),
+     con lo que sabe hoy y con las indicaciones cargadas. No se envía nada ni se toca ningún chat; queda en el Registro como "Prueba".
+   - Indicaciones para el bot (tabla bot_mejoras): correcciones escritas por el equipo. El bot las lee antes de cada respuesta.
+   Necesita db/conexiones/bot-06-mejoras.sql y la función bot-responder publicada con el modo "probar". */
+const BPM_SQL = 'db/conexiones/bot-06-mejoras.sql', BPM_MAX = 30, BPM_LARGO = 500;
+const BPM = { canal: 'instagram', nombre: '', msgs: [], venta: null, ocupado: false, error: '', borrador: '', gasto: null, tope: null,
+  filas: null, falta: false, t: 0, form: { id: null, texto: '', ejemplo: '' }, enfocar: 0, dibujar: () => {} };
+const bpmUrl = () => CFG.botProbarUrl || (CFG.url ? CFG.url + '/functions/v1/bot-responder' : '');
+async function bpmQuien() { try { const s = db.auth && (await db.auth.getSession()); return (s && s.data && s.data.session && s.data.session.user && s.data.session.user.email) || ''; } catch (_) { return ''; } }
+async function bpmCargar(forzar) {
+  if (!forzar && BPM.filas && Date.now() - BPM.t < 20e3) return;
+  const r = await db.from('bot_mejoras').select('id,texto,ejemplo,activa,autor,creado').order('id', { ascending: false }).limit(200);
+  if (r.error) {
+    if (!/bot_mejoras|does not exist|schema cache/i.test(r.error.message)) throw new Error(r.error.message);
+    BPM.falta = true; BPM.filas = []; BPM.t = Date.now(); return;
+  }
+  BPM.falta = false; BPM.filas = r.data || []; BPM.t = Date.now();
+}
+/* Le pide al servidor qué respondería el bot a la conversación de prueba. No manda nada a ningún cliente. */
+async function bpmPedir() {
+  const url = bpmUrl(); if (!url) throw new Error('La prueba necesita el CRM conectado a la base.');
+  const cuerpo = { modo: 'probar', canal: BPM.canal, nombre: BPM.nombre.trim(), venta: BPM.venta,
+    mensajes: BPM.msgs.filter(m => m.direccion === 'in' || m.direccion === 'out').map(m => ({ direccion: m.direccion, texto: m.texto, t: m.t })) };
+  let r; try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify(cuerpo) }); }
+  catch (err) { throw new Error(textoError(err.message)); }
+  let j = null; try { j = await r.json(); } catch (_) { /* no vino JSON */ }
+  if (!j) throw new Error('El servidor del bot no respondió' + (r.status ? ' (' + r.status + ')' : '') + '.');
+  if (!j.ok && r.status === 401 && j.error === 'No autorizado.') throw new Error('Falta publicar en Supabase la última versión de la función bot-responder (la que trae la prueba).');
+  if (!j.ok) throw new Error(j.error || 'No se pudo hacer la prueba.');
+  return j;
+}
+async function bpmMandar(texto, dibujar) {
+  if (BPM.ocupado) return;
+  if (texto) BPM.msgs.push({ direccion: 'in', texto, t: Date.now() });
+  if (!BPM.msgs.length || BPM.msgs[BPM.msgs.length - 1].direccion !== 'in') return;
+  BPM.ocupado = true; BPM.error = ''; dibujar();
+  const ventaAntes = BPM.venta;
+  try {
+    const j = await bpmPedir();
+    BPM.venta = j.venta || null; BPM.gasto = j.gasto_hoy_usd; BPM.tope = j.tope_diario_usd;
+    BPM.msgs.push({ direccion: j.texto ? 'out' : 'nota', texto: j.texto || '', t: Date.now(), r: j, ventaAntes });
+  } catch (err) { BPM.error = err.message; }
+  BPM.ocupado = false; dibujar();
+}
+/* Vuelve a pedir la última respuesta (por ejemplo, después de agregar una indicación) con la misma conversación. */
+function bpmRepetir(dibujar) {
+  if (BPM.ocupado) return;
+  let ultimo = null;
+  while (BPM.msgs.length && BPM.msgs[BPM.msgs.length - 1].direccion !== 'in') ultimo = BPM.msgs.pop();
+  if (ultimo && 'ventaAntes' in ultimo) BPM.venta = ultimo.ventaAntes;
+  bpmMandar('', dibujar);
+}
+/* Arma una indicación nueva a partir de una respuesta del bot (de la prueba o del Registro) y lleva a escribirla. */
+function bpmCorregir({ cliente, bot }) {
+  const c = String(cliente || '').replace(/\s+/g, ' ').trim(), b = String(bot || '').trim();
+  BPM.form = { id: null, texto: c ? 'Cuando el cliente dice "' + c.slice(0, 140) + '", ' : '', ejemplo: ((c ? 'Cliente: ' + c + '\n' : '') + (b ? 'Bot: ' + b : '')).slice(0, 1500) };
+  BPM.enfocar = Date.now() + 2500;
+  if (location.hash === '#/bot/mejoras') ruta(); else location.hash = '#/bot/mejoras';
+}
+function bpmBurbuja(m, i, dibujar) {
+  if (m.direccion === 'in') return h('div', { class: 'bpm-b in' }, h('small', {}, 'Cliente'), h('p', {}, m.texto));
+  const r = m.r || {}, desc = r.descartados || [];
+  const queHizo = r.accion === 'derivar' ? 'Se lo pasa a una persona' + (r.motivo ? ' (' + String(BP_MOTIVO[r.motivo] || r.motivo).toLowerCase() + ')' : '') : r.accion === 'baja' ? 'Lo anota como baja' : null;
+  const meta = [queHizo, m.texto ? m.texto.length + ' caracteres' : null, r.duracion_ms ? (r.duracion_ms / 1000).toFixed(1).replace('.', ',') + ' s' : null, r.costo_usd ? bpUsd(r.costo_usd) : null].filter(Boolean).join(' · ');
+  const real = r.pausar ? 'En un chat real, acá el bot queda en pausa en ese chat y te llega el aviso.' : r.notificar ? 'En un chat real, acá te llega un aviso y el bot sigue atendiendo.' : null;
+  let cliente = ''; for (let k = i - 1; k >= 0 && BPM.msgs[k].direccion === 'in'; k--) cliente = BPM.msgs[k].texto + (cliente ? ' / ' + cliente : '');
+  return h('div', { class: 'bpm-b out' + (m.texto ? '' : ' nota') }, h('small', {}, 'Bot'),
+    m.texto ? h('p', {}, m.texto) : h('p', { class: 'bpm-callo' }, 'No le respondió nada al cliente.'),
+    meta ? h('small', {}, meta) : null,
+    r.razon ? h('small', {}, h('b', {}, 'Por qué: '), r.razon) : null,
+    r.nota_equipo ? h('small', {}, h('b', {}, 'Nota para el equipo: '), r.nota_equipo) : null,
+    real ? h('small', { class: 'bot-aviso' }, real) : null,
+    r.venta_cerrada ? h('small', { class: 'bot-aviso' }, 'En un chat real, esta venta queda anotada en la pestaña Ventas.') : null,
+    desc.length ? h('details', { class: 'bpm-det' }, h('summary', {}, desc.length === 1 ? 'Antes escribió otra respuesta y no pasó el control' : 'Antes escribió ' + desc.length + ' respuestas que no pasaron el control'),
+      ...desc.map(d => h('div', { class: 'bpm-desc' }, d.mensaje ? h('p', { class: 'cita' }, d.mensaje) : null, h('small', { class: 'bp-mal' }, (d.problemas || []).join(' '))))) : null,
+    r.aviso ? h('small', { class: 'bp-mal' }, r.aviso) : null,
+    h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => bpmCorregir({ cliente, bot: m.texto || '(no respondió)' }) }, 'Corregir esta respuesta')));
+}
+async function bpmGuardar(dibujar) {
+  const f = BPM.form, texto = f.texto.replace(/\s+/g, ' ').trim();
+  if (texto.length < 5) return toast('Escribí la indicación para el bot');
+  if (texto.length > BPM_LARGO) return toast('La indicación es muy larga: máximo ' + BPM_LARGO + ' caracteres');
+  const r = f.id ? await db.from('bot_mejoras').update({ texto, actualizado: new Date().toISOString() }).eq('id', f.id)
+    : await db.from('bot_mejoras').insert({ texto, ejemplo: f.ejemplo || null, autor: (await bpmQuien()) || null });
+  if (r.error) return toast('No se guardó: ' + textoError(r.error.message));
+  BPM.form = { id: null, texto: '', ejemplo: '' };
+  toast(f.id ? 'Indicación cambiada: el bot la usa desde el próximo mensaje' : 'Indicación guardada: el bot la usa desde el próximo mensaje', 4000);
+  try { await bpmCargar(true); } catch (_) { /* queda la lista anterior */ }
+  dibujar();
+}
+function bpmFilaIndicacion(x, dibujar) {
+  const sw = h('input', { type: 'checkbox', role: 'switch', checked: x.activa !== false, 'aria-label': 'Indicación activa: ' + x.texto.slice(0, 60), onchange: async ev => {
+    const v = ev.target.checked; ev.target.disabled = true;
+    const { error } = await db.from('bot_mejoras').update({ activa: v, actualizado: new Date().toISOString() }).eq('id', x.id);
+    if (error) { toast('No se guardó: ' + textoError(error.message)); ev.target.checked = !v; ev.target.disabled = false; return; }
+    x.activa = v; toast(v ? 'Indicación prendida' : 'Indicación apagada: el bot ya no la lee'); dibujar();
+  } });
+  return h('div', { class: 'bpm-ind' + (x.activa === false ? ' off' : '') },
+    h('div', { class: 'row' }, h('p', { class: 'sp' }, x.texto), sw),
+    h('small', {}, [x.autor ? 'La escribió ' + x.autor : null, bpCuando(x.creado), x.activa === false ? 'apagada' : null].filter(Boolean).join(' · ')),
+    x.ejemplo ? h('details', { class: 'bpm-det' }, h('summary', {}, 'La respuesta que la motivó'), h('p', { class: 'cita' }, x.ejemplo)) : null,
+    h('div', { class: 'row' },
+      h('button', { class: 'sec', type: 'button', onclick: () => { BPM.form = { id: x.id, texto: x.texto, ejemplo: x.ejemplo || '' }; BPM.enfocar = Date.now() + 2500; dibujar(); } }, 'Editar'),
+      h('button', { class: 'sec', type: 'button', onclick: async () => {
+        if (!confirm('¿Borrar esta indicación? El bot deja de seguirla.\n\n"' + x.texto.slice(0, 200) + '"')) return;
+        const { error } = await db.from('bot_mejoras').delete().eq('id', x.id);
+        if (error) return toast('No se borró: ' + textoError(error.message));
+        BPM.filas = BPM.filas.filter(y => y.id !== x.id); if (BPM.form.id === x.id) BPM.form = { id: null, texto: '', ejemplo: '' };
+        toast('Indicación borrada'); dibujar();
+      } }, 'Borrar')));
+}
+function bpMejoras(zona, pintar) {
+  // El CRM vuelve a armar la pantalla cuando entra un mensaje nuevo: lo que quede a medias (una respuesta que el bot todavía
+  // está escribiendo) tiene que dibujarse en la pantalla nueva, no en la que ya no está. Por eso "dibujar" es siempre la última.
+  const dibujar = () => BPM.dibujar();
+  BPM.dibujar = () => {
+    if (!zona.isConnected) return;
+    // si estaban escribiendo en uno de los dos cuadros, el foco vuelve ahí después de redibujar
+    const antes = document.activeElement, foco = antes && zona.contains(antes) ? antes.getAttribute('aria-label') : null;
+    // ----- probar el bot -----
+    const chat = h('div', { class: 'bpm-chat', role: 'log', 'aria-label': 'Conversación de prueba' },
+      ...(BPM.msgs.length ? BPM.msgs.map((m, i) => bpmBurbuja(m, i, dibujar)) : [h('small', { class: 'bpm-vacio' }, 'Escribí abajo lo que escribiría un cliente, por ejemplo "hola, cuánto sale el sauna?".')]),
+      BPM.ocupado ? h('small', { class: 'bpm-esc', role: 'status' }, 'El bot está escribiendo…') : null);
+    const canal = h('select', { 'aria-label': 'Canal de la prueba' }, BP_CANALES.map(k => h('option', { value: k, selected: k === BPM.canal }, bpCanal(k))));
+    canal.addEventListener('change', () => { BPM.canal = canal.value; });
+    const nombre = h('input', { type: 'text', value: BPM.nombre, maxlength: 80, placeholder: 'Nombre del cliente (opcional)', 'aria-label': 'Nombre del cliente de la prueba' });
+    nombre.addEventListener('input', () => { BPM.nombre = nombre.value; });
+    const ta = h('textarea', { rows: 2, maxlength: 1500, placeholder: 'Escribí como el cliente…', 'aria-label': 'Mensaje del cliente', disabled: BPM.ocupado }, BPM.borrador);
+    const mandar = () => { const t = ta.value.trim(); if (!t || BPM.ocupado) return; BPM.borrador = ''; BPM.enfocarChat = true; bpmMandar(t, dibujar); };
+    ta.addEventListener('input', () => { BPM.borrador = ta.value; });
+    ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); mandar(); } });
+    const hayBot = BPM.msgs.some(m => m.direccion !== 'in'), ultimoEsBot = BPM.msgs.length && BPM.msgs[BPM.msgs.length - 1].direccion !== 'in';
+    const v = BPM.venta, ficha = v ? [['Lleva', v.productos], ['Paga con', v.forma_pago], ['Nombre', v.nombre], ['Teléfono', v.telefono], ['Dirección', v.direccion]].filter(([, x]) => x).map(([k, x]) => k + ': ' + x).join(' · ') : '';
+    const g = BPM.gasto != null ? BPM.gasto : BP.gasto, tope = BPM.tope != null ? BPM.tope : +BP.cfg.tope_diario_usd || 0;
+    const probar = h('div', { class: 'card bp-card' }, h('h3', {}, 'Probar el bot'),
+      h('small', {}, 'Una conversación de mentira: escribís como si fueras un cliente y contesta el mismo bot que atiende los chats, con lo que sabe hoy y con las indicaciones de abajo. No le llega a nadie y no toca ningún chat real. Cada respuesta cuesta lo mismo que una de verdad (menos de un centavo de dólar) y queda en el Registro como "Prueba".'),
+      h('div', { class: 'row bpm-ops' }, canal, nombre,
+        h('button', { class: 'sec', type: 'button', disabled: BPM.ocupado || !BPM.msgs.length, onclick: () => { BPM.msgs = []; BPM.venta = null; BPM.error = ''; dibujar(); } }, 'Empezar de nuevo')),
+      chat,
+      BPM.error ? h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', { class: 'sp' }, BPM.error), h('button', { class: 'sec', type: 'button', onclick: () => bpmMandar('', dibujar) }, 'Reintentar')) : null,
+      ficha ? h('small', {}, h('b', {}, v.estado === 'nueva' ? 'Venta cerrada · ' : 'Pedido que va anotando · '), ficha, v.pago_avisado ? ' · avisó que pagó' : '') : null,
+      h('div', { class: 'row bpm-redactar' }, ta, h('button', { type: 'button', disabled: BPM.ocupado, onclick: mandar }, 'Enviar')),
+      h('div', { class: 'row' }, h('small', { class: 'sp' }, g != null ? 'Gastado hoy: ' + bpUsd(g) + ' de ' + bpUsd(tope) + '. Las pruebas se frenan al 70 % del tope.' : ''),
+        hayBot && ultimoEsBot ? h('button', { class: 'sec', type: 'button', disabled: BPM.ocupado, onclick: () => bpmRepetir(dibujar) }, 'Repetir la última respuesta') : null));
+
+    // ----- indicaciones -----
+    const filas = BPM.filas || [], activas = filas.filter(x => x.activa !== false), f = BPM.form;
+    const it = h('textarea', { rows: 3, maxlength: BPM_LARGO, placeholder: 'Por ejemplo: Cuando pregunten si hacen envíos al interior, respondé que sí y preguntá a qué departamento.', 'aria-label': 'Indicación para el bot' }, f.texto);
+    const cuenta = h('small', {}, f.texto.length + ' / ' + BPM_LARGO);
+    it.addEventListener('input', () => { f.texto = it.value; cuenta.textContent = it.value.length + ' / ' + BPM_LARGO; });
+    const cuerpo = BPM.falta ? h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Falta correr ' + BPM_SQL + ' en Supabase (SQL Editor) para poder guardar indicaciones.'))
+      : BPM.filas == null ? esqueleto(3)
+      : h('div', {}, ...(filas.length ? filas.map(x => bpmFilaIndicacion(x, dibujar)) : [vacio('Todavía no le dejaron ninguna indicación al bot.', 'sparkles')]));
+    const indic = h('div', { class: 'card bp-card bpm-form' }, h('h3', {}, 'Indicaciones para el bot' + (filas.length ? ' (' + (activas.length === 1 ? '1 activa' : activas.length + ' activas') + ')' : '')),
+      h('small', {}, 'Lo que escriban acá el bot lo lee antes de cada respuesta, en los chats reales y en la prueba de arriba. Sirve para corregir cómo responde: "cuando pregunten por X, respondé Y", "no ofrezcas Z", "si dicen que es caro, contá primero la garantía". Los precios, el stock, los envíos y las formas de pago se cargan en Lo que sabe, no acá.'),
+      BPM.falta ? null : it,
+      BPM.falta ? null : f.ejemplo && !f.id ? h('details', { class: 'bpm-det' }, h('summary', {}, 'Se guarda junto con la respuesta que la motivó'), h('p', { class: 'cita' }, f.ejemplo)) : null,
+      BPM.falta ? null : h('div', { class: 'row' }, h('span', { class: 'sp' }, cuenta), f.id || f.texto || f.ejemplo ? h('button', { class: 'sec', type: 'button', onclick: () => { BPM.form = { id: null, texto: '', ejemplo: '' }; dibujar(); } }, 'Cancelar') : null,
+        h('button', { type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await bpmGuardar(dibujar); if (ev.target.isConnected) ev.target.disabled = false; } }, f.id ? 'Guardar el cambio' : 'Agregar indicación')),
+      activas.length > BPM_MAX ? h('div', { class: 'banner warn' }, ico('bell', 18), h('div', {}, 'Hay ' + activas.length + ' indicaciones activas y el bot lee las ' + BPM_MAX + ' más nuevas. Apagá o borrá las que ya no hagan falta.')) : null,
+      h('small', {}, 'Tres cosas que ninguna indicación cambia: el bot no inventa datos que no estén cargados, no dice que es una persona, y los reclamos, las devoluciones, los problemas de pago y las preguntas de salud los sigue pasando a una persona. Tampoco manda mensajes de más de 180 caracteres, salvo cuando pasa los datos para transferir.'),
+      cuerpo);
+
+    zona.replaceChildren(h('small', { class: 'bp-ayuda' }, 'Para pulir el bot entre ustedes: probalo acá, y cuando una respuesta no te guste tocá "Corregir esta respuesta" y escribile cómo tendría que haber respondido. Después tocá "Repetir la última respuesta" para ver si mejoró.'), probar, indic);
+    setTimeout(() => {
+      if (!chat.isConnected) return;   // ya se redibujó de nuevo: lo resuelve ese dibujo
+      chat.scrollTop = chat.scrollHeight;
+      if (BPM.enfocar > Date.now()) { indic.scrollIntoView({ block: 'start', behavior: 'smooth' }); it.focus({ preventScroll: true }); it.setSelectionRange(it.value.length, it.value.length); }
+      else if (BPM.enfocarChat && !BPM.ocupado) { BPM.enfocarChat = false; ta.focus(); }
+      else if (foco === 'Indicación para el bot' && it.isConnected) { it.focus({ preventScroll: true }); it.setSelectionRange(it.value.length, it.value.length); }
+      else if (foco === 'Mensaje del cliente' && !BPM.ocupado) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    }, 0);
+  };
+  dibujar();
+  bpmCargar().then(dibujar)
+    .catch(err => { if (zona.isConnected) toast('No pude leer las indicaciones: ' + textoError(err.message)); });
+}
+
 /* ===== Bajas: quienes pidieron no recibir más mensajes (la marca No contactar del CRM) ===== */
 const bpDelBot = e => /lo anot[oó] el bot/i.test(e.no_contactar_motivo || '');
 function bpBajas(zona, pintar) {
@@ -505,7 +687,8 @@ function bpRegistro(zona, pintar) {
           h('span', { class: 'sp bp-corta' }, r.detalle || ''), +r.costo_usd ? h('small', { class: 'num' }, bpUsd(r.costo_usd)) : null),
         h('div', { class: 'bp-reg-c' }, r.detalle ? h('p', {}, r.detalle) : null, r.texto ? h('p', { class: 'cita' }, r.texto) : null,
           h('small', {}, [r.modelo, r.tokens_entrada != null ? r.tokens_entrada + ' tokens leídos' : null, r.tokens_salida != null ? r.tokens_salida + ' escritos' : null, r.duracion_ms != null ? (r.duracion_ms / 1000).toFixed(1) + ' s' : null, bpUsd(r.costo_usd)].filter(Boolean).join(' · ')),
-          r.empresa_id ? h('a', { class: 'btn sec', href: '#/hilo/' + r.empresa_id }, 'Ver conversación') : null)); };
+          h('div', { class: 'row' }, r.empresa_id ? h('a', { class: 'btn sec', href: '#/hilo/' + r.empresa_id }, 'Ver conversación') : null,
+            r.texto ? h('button', { class: 'sec', type: 'button', onclick: () => bpmCorregir({ bot: r.texto }) }, 'Corregir esta respuesta') : null))); };
     zona.replaceChildren(...sinVacios(h('div', { class: 'row' }, h('small', { class: 'sp' }, 'Todo lo que hizo el bot, o decidió no hacer, y lo que costó.'), bpActualizar(async () => { try { await bpRegistroCargar(); } catch (_) {} pintar(); })),
       topeAviso, kpis, tabla, h('h3', {}, 'Registro'), chips, h('div', { class: 'card bp-regs' }, lista.length ? lista.map(fila) : vacio(R.filas.length ? 'Nada de ese tipo en los últimos 200 movimientos.' : 'El bot todavía no hizo nada.', 'inbox')),
       R.filas.length >= 200 ? h('small', { class: 'bp-ayuda' }, 'Se muestran los últimos 200 movimientos.') : null));
