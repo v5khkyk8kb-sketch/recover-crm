@@ -12,7 +12,7 @@
 
 const BP_SQL = { base: 'db/conexiones/bot-01-base.sql', enganche: 'db/conexiones/bot-02-enganche.sql', panel: 'db/conexiones/bot-04-panel.sql' };
 const BP_CANALES = ['whatsapp', 'instagram', 'facebook'];
-const BP_TABS = [['', 'Control'], ['ventas', 'Ventas'], ['borradores', 'Borradores'], ['chats', 'Chats'], ['mejoras', 'Mejoras'], ['bajas', 'Bajas'], ['registro', 'Registro y gasto'], ['sabe', 'Lo que sabe']];
+const BP_TABS = [['', 'Control'], ['ventas', 'Ventas'], ['borradores', 'Borradores'], ['chats', 'Chats'], ['mejoras', 'Mejoras del bot'], ['mejoras-crm', 'Mejoras del CRM'], ['bajas', 'Bajas'], ['registro', 'Registro y gasto'], ['sabe', 'Lo que sabe']];
 const BP_BASE = { activo: false, modo: 'borrador', canales: { whatsapp: false, instagram: false, facebook: false }, modelo: 'claude-haiku-5-5', espera_segundos: 20, tope_diario_usd: 1, pausa_manual_horas: 12, solo_contactos: [], automatico_solo: [] };
 const BP_MOTIVO = { respuesta_manual: 'Respondiste a mano', reclamo: 'Reclamo', devolucion: 'Devolución', pago: 'Problema con un pago', salud: 'Pregunta de salud o contraindicaciones',
   descuento: 'Pide un descuento', adjunto: 'Mandó un audio o una imagen', pide_persona: 'Pidió hablar con una persona', falta_dato: 'Faltaba un dato en la base', cierre: 'Quiere cerrar la compra',
@@ -142,7 +142,7 @@ async function vBotPanel(app, arg) {
   if (tab === 'sabe') { if (db) bpCargar().then(pintarTabs).catch(() => {}); return vBot(app, { sinTitulo: true }); }
   const zona = h('div', { class: 'bp-zona' }, esqueleto(4)); app.append(zona);
   if (!db) return zona.replaceChildren(vacio('Necesita la base conectada.'));
-  const vistas = { '': bpControl, ventas: bpVentas, borradores: bpBorradores, chats: bpChats, mejoras: bpMejoras, bajas: bpBajas, registro: bpRegistro };
+  const vistas = { '': bpControl, ventas: bpVentas, borradores: bpBorradores, chats: bpChats, mejoras: bpMejoras, 'mejoras-crm': zona => cmMejoras(zona), bajas: bpBajas, registro: bpRegistro };
   const pintar = () => {
     if (!zona.isConnected) return; pintarTabs(); if (BP.falta) return zona.replaceChildren(bpFaltaAviso());
     aviso.replaceChildren(...(BP.faltaPanel ? [h('div', { class: 'banner bad', role: 'alert' }, ico('ban', 18), h('div', {}, 'Falta correr ' + BP_SQL.panel + ' en Supabase (SQL Editor). Sin eso no se pueden aprobar ni descartar borradores, ni reanudar chats.'))] : []));

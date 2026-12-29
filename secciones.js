@@ -792,6 +792,29 @@ function fotoChat(camino) {
   }, falla);
   return caja;
 }
+/* 29/12: audios (notas de voz de WhatsApp, Instagram y Messenger) se escuchan en el chat. El archivo está en el bucket privado
+   "chat": se pide un link firmado de 1 hora recién cuando tocan Play (preload none), así no se baja nada que no escuchen. */
+const esAudioMsg = m => /^\[(audio|voice)\]/i.test(String(m.resumen || '').trim()) || /\.(ogg|mp3|m4a|aac|amr|webm|wav)$/i.test(String(m.adjunto || ''));
+function audioChat(camino) {
+  if (!db) return h('small', { class: 'foto-falla' }, 'Audio (no se pudo cargar)');
+  const au = h('audio', { controls: true, preload: 'none', 'aria-label': 'Audio que mandaron por el chat' });
+  const caja = h('div', { class: 'audio-chat' }, au);
+  let pedido = false;
+  const falla = () => caja.replaceChildren(h('small', { class: 'foto-falla' }, 'Audio (no se pudo reproducir en este equipo)'));
+  au.addEventListener('error', () => { if (au.src) falla(); });
+  const cargar = () => {
+    if (pedido) return; pedido = true;
+    const c = FOTO_URL.get(camino);
+    if (c && c.vence > Date.now()) { au.src = c.url; au.play().catch(() => {}); return; }
+    db.storage.from('chat').createSignedUrl(camino, 3600).then(({ data, error }) => {
+      if (error || !data) return falla();
+      FOTO_URL.set(camino, { url: data.signedUrl, vence: Date.now() + 50 * 6e4 }); au.src = data.signedUrl; au.play().catch(() => {});
+    }, falla);
+  };
+  au.addEventListener('play', () => { if (!au.src) { au.pause(); cargar(); } });
+  caja.addEventListener('pointerdown', cargar, { once: true });
+  return caja;
+}
 function verFoto(url) {
   let abierto = true;
   const cerrar = desdeAtras => {
@@ -819,14 +842,15 @@ const burbuja = (m, soloHora, op = {}) => {
   const hora = soloHora === true ? horaDe(m.fecha) : cuandoLargo(m.fecha);
   const meta = [op.multi && d !== 'int' ? CANAL_CORTO[m.canal] || canalN : '', hora].filter(Boolean).join(' · ');
   const quien = inf ? 'recibido (inferido)' : d === 'in' ? 'recibido' : d === 'int' ? 'nota' : 'enviado';
-  const soloFoto = !!m.adjunto && SOLO_ADJ.test((m.resumen || '').trim());   // foto sin texto: la hora va encima de la foto
+  const audio = !!m.adjunto && esAudioMsg(m);   // 29/12: nota de voz → reproductor
+  const soloAdj = !!m.adjunto && SOLO_ADJ.test((m.resumen || '').trim()), soloFoto = soloAdj && !audio;   // foto sin texto: la hora va encima de la foto
   // --meta-w: lugar que se le deja a la hora al final del último renglón, para que el texto no le pase por encima (como en WhatsApp)
   return h('div', { class: ['burbuja', d, inf && 'inferido', op.g, soloFoto && 'solo-foto'].filter(Boolean).join(' '), title: [cuandoLargo(m.fecha), canalN, quien].filter(Boolean).join(' · '),
       style: '--meta-w:' + Math.round(meta.length * 6.4 + (d === 'out' ? 24 : 10)) + 'px' },
     h('span', { class: 'sr' }, [hora, canalN, quien].filter(Boolean).join(' · ') + ': '),
     d === 'int' ? h('b', { class: 'nota-etq' }, ico('receipt', 13), ' Nota interna') : null,
-    m.adjunto ? fotoChat(m.adjunto) : null,
-    soloFoto ? null : h('div', { class: 'txt' }, textoMsg(m.resumen, !!m.adjunto)),
+    m.adjunto ? (audio ? audioChat(m.adjunto) : fotoChat(m.adjunto)) : null,
+    soloFoto || (audio && soloAdj) ? null : h('div', { class: 'txt' }, textoMsg(m.resumen, !!m.adjunto)),
     h('span', { class: 'meta', 'aria-hidden': 'true' }, meta, d === 'out' ? ico('check', 14) : null));
 };
 // conversación como en WhatsApp: un separador por día ("Hoy", "Ayer", "lun 08/12/2026") y la hora en cada mensaje.
@@ -1090,8 +1114,8 @@ const MENU = [
   ['Mensajes', [['bandeja', 'inbox', 'Bandeja (WA · IG · FB · TikTok)'], ['mails', 'mail', 'Mails'], ['ml', 'cart', 'Mercado Libre (preguntas y chats)'], ['etiquetas', 'printer', 'Etiquetas para imprimir']]],
   ['CRM', [['contactos', 'users', 'Contactos'], ['prospeccion', 'search', 'Prospección'], ['prospectador', 'megaphone', 'Prospectador (mails y DMs)'], ['rendimiento', 'chart', 'Rendimiento'], ['embudo', 'funnel', 'Embudo de ventas'], ['pipeline', 'kanban', 'Pipeline'], ['seguimiento', 'star', 'Seguimiento especial'], ['embajadores', 'heart', 'Embajadores de la marca'],['ventas', 'cash', 'Ventas'], ['tareas', 'calendar', 'Agenda y tareas']]],
   ['Marketing', [['meta', 'megaphone', 'Meta Ads'], ['instagram', 'instagram', 'Instagram']]],
-  ['Sistema', [['sombra', 'sparkles', 'Respuestas automáticas'], ['mas', 'sliders', 'Más y ajustes']]]];
-const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', ml: 'Mercado Libre', etiquetas: 'Etiquetas', prospectador: 'Prospectador', duplicados: 'Duplicados', embajadores: 'Embajadores', sombra: 'Respuestas' };   // títulos cortos para la barra de arriba (el menú dice el nombre completo)
+  ['Sistema', [['hecho', 'check', 'Tareas hechas'], ['mejoras-crm', 'sparkles', 'Mejoras del CRM'], ['sombra', 'sparkles', 'Respuestas automáticas'], ['mas', 'sliders', 'Más y ajustes']]]];
+const TITULOS = { empresa: 'Ficha', cotizar: 'Cotizar', hilo: 'Conversación', rama: 'Rama', mercadolibre: 'Mercado Libre', ml: 'Mercado Libre', etiquetas: 'Etiquetas', prospectador: 'Prospectador', duplicados: 'Duplicados', embajadores: 'Embajadores', sombra: 'Respuestas', hecho: 'Tareas hechas', 'mejoras-crm': 'Mejoras del CRM' };   // títulos cortos para la barra de arriba (el menú dice el nombre completo)
 const TABS = [['hoy', 'home', 'Hoy'], ['claudio', 'sparkles', 'Claudio'], ['bandeja', 'inbox', 'Bandeja'], ['contactos', 'users', 'Contactos']];
 const ALIAS = { empresa: 'contactos', cotizar: 'contactos', hilo: 'bandeja', rama: 'claudio', mercadolibre: 'ventas' };
 function menuTexto(n) {   // "Claudio · para resolver" → Claudio + "para resolver" chiquito; "Bandeja (WA · IG…)" → Bandeja + "WA · IG…"

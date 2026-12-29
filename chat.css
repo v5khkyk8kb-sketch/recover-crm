@@ -152,3 +152,7 @@ button,.btn,a,summary,label,select{touch-action:manipulation}   /* sin zoom por 
 }
 @keyframes infoBaja{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.chat-info.abierta{animation:none}.cab-flecha{transition:none}}
+
+/* 29/12 audios en el chat */
+.audio-chat { margin: 2px 0 4px; }
+.audio-chat audio { width: 260px; max-width: 100%; height: 40px; display: block; }

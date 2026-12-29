@@ -286,3 +286,13 @@ input[type=checkbox][role=switch]:disabled{opacity:.6}
 .foto-op:has(input:checked),.foto-op.elegida{border-color:var(--acento,#0a84ff)}
 .foto-op.elegida button{position:absolute;top:6px;right:6px;padding:2px 6px}
 .fotos-wa textarea{width:100%;margin-top:8px}
+
+/* 28/12 Tareas hechas y Mejoras del CRM (trabajo.js) */
+.th-campo { display: block; margin: 6px 0; }
+.th-campo > small { display: block; margin-bottom: 2px; }
+.th-campo input, .th-campo textarea { width: 100%; box-sizing: border-box; }
+.th-tiempo { gap: 8px; align-items: flex-end; }
+.th-tiempo .th-campo { flex: 1; min-width: 0; }
+.th-fila p, .cm-fila p { margin: 6px 0 0; }
+.cm-ayuda { display: block; opacity: .8; }
+.th-tiempo .th-campo:last-child { flex: 1.7; }
