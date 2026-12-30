@@ -296,3 +296,8 @@ input[type=checkbox][role=switch]:disabled{opacity:.6}
 .th-fila p, .cm-fila p { margin: 6px 0 0; }
 .cm-ayuda { display: block; opacity: .8; }
 .th-tiempo .th-campo:last-child { flex: 1.7; }
+/* 30/12 Quieren comprar (trabajo.js) */
+.qc { border-left: 4px solid var(--ok, #2ecc71); }
+.qc-fila { padding: 8px 0; border-top: 1px solid var(--border); }
+.qc-fila:first-of-type { border-top: 0; }
+.qc-fila .row { gap: 6px; flex-wrap: wrap; }

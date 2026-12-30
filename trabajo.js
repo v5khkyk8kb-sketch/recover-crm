@@ -171,35 +171,79 @@ function vMejorasCRM(app) { app.append(h('h2', {}, 'Mejoras del CRM')); const zo
 VISTAS.hecho = vTareasHechas;
 VISTAS['mejoras-crm'] = vMejorasCRM;
 
-/* ===================== Ventas para Bruno (30/12) =====================
-   Cada venta que cierra el bot de ventas le llega a Bruno por WhatsApp (función venta-a-bruno, plantilla venta_para_coordinar).
-   Acá se carga su número y se puede apagar. El número lo escribe Joaquín: no pasa por ningún chat. Necesita la conexión 44. */
-async function seccionBruno(app) {
+/* ===================== Aviso de ventas cerradas (30/12) =====================
+   Cada venta que se carga en el CRM (la cierra Bruno al terminarla) les llega por WhatsApp a Joaquín y a Gabo, desde el número
+   de Recover (función venta-cerrada, plantilla venta_cerrada). Los destinatarios son fichas del CRM (config 'avisos_venta'):
+   el número sale de la ficha, nadie lo escribe. Acá solo se ve a quiénes les llega, si salió, y se puede apagar. Conexión 45. */
+async function seccionAvisosVenta(app) {
   if (!db) return;
   const caja = h('div', { class: 'card' }, esqueleto(2));
-  app.append(h('h2', {}, 'Ventas para Bruno'), caja);
-  const c = await db.from('config').select('valor').eq('clave', 'bruno_whatsapp').maybeSingle();
-  const cfg = (c.data && c.data.valor) || { numero: '', activo: true };
-  const num = h('input', { type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: 'Ej.: 099 123 456', value: cfg.numero || '', 'aria-label': 'WhatsApp de Bruno' });
-  const act = h('input', { type: 'checkbox', checked: cfg.activo !== false, 'aria-label': 'Mandarle las ventas a Bruno' });
-  const guardarB = async ev => {
-    const d = num.value.replace(/\D/g, '');
-    if (d && !/^(09\d{7}|9\d{7}|598\d{8})$/.test(d)) return toast('Revisá el número: tiene que ser un celular de Uruguay (09…)');
-    const b = ev.currentTarget; b.disabled = true;
-    const r = await db.from('config').upsert({ clave: 'bruno_whatsapp', valor: { numero: num.value.trim(), activo: act.checked } });
-    b.disabled = false;
-    toast(r.error ? 'No se guardó: ' + textoError(r.error.message) : 'Guardado');
-  };
+  app.append(h('h2', {}, 'Aviso de ventas cerradas'), caja);
+  const c = await db.from('config').select('valor').eq('clave', 'avisos_venta').maybeSingle();
+  const cfg = (c.data && c.data.valor) || { empresas: [], activo: true };
+  const quienes = (cfg.empresas || []).map(id => (POR_ID.get(id) || {}).nombre || ('ficha ' + id)).join(' y ');
+  const act = h('input', { type: 'checkbox', checked: cfg.activo !== false, 'aria-label': 'Mandar el aviso de ventas cerradas' });
+  act.addEventListener('change', async () => {
+    const r = await db.from('config').upsert({ clave: 'avisos_venta', valor: { ...cfg, activo: act.checked } });
+    toast(r.error ? 'No se guardó: ' + textoError(r.error.message) : act.checked ? 'Aviso prendido' : 'Aviso apagado');
+  });
   const lista = h('div', {});
-  const e = await db.from('ventas_a_bruno').select('venta_id,intentado,enviado,error').order('intentado', { ascending: false }).limit(5);
-  if (e.error && !thFaltaTabla(e.error)) lista.append(h('small', {}, 'No pude leer los envíos: ' + textoError(e.error.message)));
+  const e = await db.from('ventas_avisadas').select('venta_id,intentado,enviado,error').order('intentado', { ascending: false }).limit(5);
+  if (e.error && !thFaltaTabla(e.error)) lista.append(h('small', {}, 'No pude leer los avisos: ' + textoError(e.error.message)));
   else if (e.data && e.data.length) lista.append(h('small', {}, 'Últimos avisos:'), ...e.data.map(x => h('div', { class: 'row' },
     h('small', { class: 'sp' }, 'Venta #' + x.venta_id + ' · ' + String(x.intentado || '').slice(0, 16).replace('T', ' ')),
-    h('span', { class: 'chip ' + (x.enviado ? 'cli' : 'nc') }, x.enviado ? 'Le llegó' : (x.error || 'No salió')))));
-  else lista.append(h('small', {}, 'Todavía no se le mandó ninguna venta.'));
+    h('span', { class: 'chip ' + (x.enviado ? 'cli' : 'nc') }, x.enviado ? 'Salió' : (x.error || 'No salió')))));
+  else lista.append(h('small', {}, 'Todavía no salió ningún aviso.'));
   caja.replaceChildren(
-    h('small', {}, 'Cada venta que cierra el bot de ventas le llega a Bruno por WhatsApp desde el número de Recover, con cliente, qué lleva, celular, entrega y pago, para que la coordine. Sale una sola vez por venta.'),
-    h('label', { class: 'th-campo' }, h('small', {}, 'WhatsApp de Bruno'), num),
-    h('label', { class: 'row' }, act, h('span', {}, 'Mandarle las ventas')),
-    h('div', { class: 'row' }, h('button', { type: 'button', onclick: guardarB }, 'Guardar')), lista);
+    h('small', {}, 'Cuando se carga una venta en el CRM (la cierra Bruno al terminarla), les llega un WhatsApp desde el número de Recover con cliente, qué lleva, total, pago y entrega. Una vez por venta.'),
+    h('p', {}, h('b', {}, 'Les llega a: '), quienes || 'nadie'),
+    h('label', { class: 'row' }, act, h('span', {}, 'Mandar el aviso')), lista);
+}
+
+/* ===================== Quieren comprar (30/12) =====================
+   Igual que en el CRM de MXC (Joaquín: "que le avise [a Bruno] cuando se está por cerrar, igual que el CRM de MXC"). Arriba de todo
+   en Hoy: clientes que pidieron comprar, pagar o reservar en los últimos 7 días, lo último es de ellos y todavía no tienen la venta
+   cargada. Bruno lo ve con su usuario del CRM, contesta y, al terminar, carga la venta (eso dispara el aviso a Joaquín y Gabo).
+   Regla copiada de MXC (QC_SI / QC_NO). Sin texto sugerido para el cliente: los textos a clientes los aprueba Joaquín. */
+const QC_SI = /(quiero|quisiera|quer[ií]a|me gustar[ií]a|voy a|vamos a|puedo) (comprar|pedir|encargar|reservar|llevar|hacer (el|un) pedido)|(c[oó]mo|d[oó]nde) (hago|compro|pago|pido|puedo (comprar|pagar|pedir)|(lo|la|los|las) (compro|pago|pido))|comprobante|transfer|dep[oó]sit|n[uú]mero de cuenta|pagu[eé]|pagar|me la llev|me lo llev|lo quiero|la quiero|dale,? (te )?confirmo/i;
+const QC_NO = /no,? (muchas )?gracias|no (lo |la )?quiero|decid[ií] esperar|por ahora no|te aviso|le aviso|les aviso|no puedo|m[aá]s adelante|ya (lo |la )?(compr[eé]|arreglamos|recib[ií])|me lleg[oó]/i;
+const QC_DIAS = 7, QC_DIA_MS = 864e5;
+const qcT = f => Date.parse(String(f || '').replace(' ', 'T') + '-03:00') || 0;   // fechas del CRM: hora de Uruguay
+const QC_PROD = [[/hexagonal/i, 'Sauna Hexagonal'], [/cl[aá]sic/i, 'Sauna Clásico'], [/premium/i, 'piscina premium'], [/b[aá]sic/i, 'piscina básica'], [/ovalad/i, 'piscina ovalada'], [/sauna/i, 'sauna'], [/piscina|ice ?bath|ba[ñn]era/i, 'piscina']];
+function quierenComprar() {
+  if (typeof hilos !== 'function') return [];
+  const out = [];
+  for (const x of hilos()) {
+    const e = x.e; if (x.ultDir !== 'in' || bloqueada(e) || (e.campos || {}).negocio === 'mxc') continue;
+    const reales = x.msgs.filter(m => m.canal !== 'nota' && dirEf(m) !== 'int');   // vienen del más nuevo al más viejo
+    const sin = []; for (const m of reales) { if (dirEf(m) !== 'in') break; sin.push(m); }   // lo que escribió desde nuestra última respuesta
+    if (!sin.length || !['whatsapp', 'instagram', 'facebook'].includes(sin[0].canal) || Date.now() - qcT(sin[0].fecha) > QC_DIAS * QC_DIA_MS) continue;
+    const pide = sin.find(m => QC_SI.test(m.resumen || '')); if (!pide || sin.some(m => QC_NO.test(m.resumen || ''))) continue;
+    const desde = sin[sin.length - 1].fecha;
+    if ((S.ventas || []).some(v => v.empresa_id === e.id && v.estado !== 'Cancelado' && qcT(v.fecha) >= qcT(String(desde).slice(0, 10)) - 3 * QC_DIA_MS)) continue;
+    let prod = ''; for (const m of reales) { if (dirEf(m) !== 'in') continue; const hit = QC_PROD.find(([re]) => re.test(m.resumen || '')); if (hit) { prod = hit[1]; break; } }
+    out.push({ e, u: sin[0], pide, prod, espera: Date.now() - qcT(desde), ventanaH: 24 - (Date.now() - qcT(sin[0].fecha)) / 36e5 });
+  }
+  // primero los que todavía se pueden contestar desde el CRM, y entre esos el que está por vencer; después, el más nuevo
+  return out.sort((a, b) => (b.ventanaH > 0) - (a.ventanaH > 0) || (a.ventanaH > 0 ? a.ventanaH - b.ventanaH : b.ventanaH - a.ventanaH));
+}
+const qcHace = ms => { const m = Math.max(0, Math.floor(ms / 6e4)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h' : Math.floor(m / 1440) + (m < 2880 ? ' día' : ' días'); };
+function bloqueQuieren(app) {
+  const l = quierenComprar(); if (!l.length) return;
+  const caja = h('section', { class: 'card qc', 'aria-label': 'Quieren comprar' }, h('h3', {}, '🛒 Quieren comprar: ' + l.length),
+    h('small', {}, 'Pidieron comprar, pagar o reservar y esperan respuesta. Al cerrarla, cargá la venta: les avisa a Joaquín y a Gabo.'));
+  const fila = r => {
+    const abierto = r.ventanaH > 0, tarde = r.espera > 15 * 6e4;
+    return h('div', { class: 'qc-fila' },
+      h('div', { class: 'row' }, h('b', { class: 'sp' }, r.e.nombre || 'Sin nombre'), h('span', { class: 'chip ' + (tarde ? 'bad' : 'ok') }, 'espera hace ' + qcHace(r.espera))),
+      h('small', {}, (r.prod ? 'Le interesa: ' + r.prod + ' · ' : '') + '“' + String(r.pide.resumen || '').replace(/^Mensaje:\s*/, '').slice(0, 110) + '”'),
+      abierto ? null : h('small', {}, 'Pasaron las 24 h: contestale desde ' + (r.u.canal === 'whatsapp' ? 'el WhatsApp Business' : r.u.canal === 'facebook' ? 'Messenger' : 'Instagram') + ' en el celu, o con una plantilla.'),
+      h('div', { class: 'row' },
+        h('a', { class: 'btn ok', href: '#/hilo/' + r.e.id }, ico('message', 18), abierto ? ' Contestar' : ' Ver chat'),
+        h('a', { class: 'btn sec', href: '#/cotizar/' + r.e.id }, ico('cash', 18), ' Cargar venta'),
+        h('button', { type: 'button', class: 'sec', onclick: () => { const hl = hilos().find(x => x.e.id === r.e.id); if (hl) resolver(claveHilo(r.e.id, hl.ult), 'hecho'); toast('Listo: ' + r.e.nombre); ruta(); } }, 'Ya está')));
+  };
+  l.slice(0, 5).forEach(r => caja.append(fila(r)));
+  if (l.length > 5) { const mas = h('button', { type: 'button', class: 'sec', onclick: () => { mas.remove(); l.slice(5).forEach(r => caja.append(fila(r))); } }, 'Ver los otros ' + (l.length - 5)); caja.append(mas); }
+  app.append(caja);
 }
