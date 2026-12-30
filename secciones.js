@@ -671,8 +671,20 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
     ta._ajustar = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 168) + 'px'; };
     ta.addEventListener('input', ta._ajustar); ta.addEventListener('focus', ta._ajustar); setTimeout(ta._ajustar, 0);
     aviso.addEventListener('click', () => aviso.classList.toggle('abierta'));   // en el celu la explicación va en 2 renglones; un toque la abre
-    return h('div', { class: 'envio envio-chat' }, asuntoI, conf, h('div', { class: 'chat-herr' }, canal, ...herr, rapidas), ia.info,
-      h('div', { class: 'chat-escribir' }, ta, enviar), aviso);
+    // 30/12 (Joaquín: "que la interfaz a la hora de mandar mensajes sea exactamente como la de Instagram… que no quede por encima"):
+    // una sola fila tipo Instagram. ＋ a la izquierda abre las herramientas (canal, IA, plantilla, rápidas); a la derecha, el ícono de
+    // fotos si la caja está vacía y "Enviar" en texto apenas escribís. El canal se ve en el texto de la caja.
+    const herrDiv = h('div', { class: 'chat-herr', id: 'herr-' + e.id });
+    herrDiv.append(canal, ...herr.filter(x => !x.classList.contains('chat-fotos')), ...(rapidas ? [rapidas] : []), aviso);
+    const fotos = herr.find(x => x.classList.contains('chat-fotos'));
+    const mas = h('button', { type: 'button', class: 'ig-mas', 'aria-label': 'Más opciones: canal, IA, plantillas y respuestas rápidas', 'aria-expanded': 'false', 'aria-controls': herrDiv.id,
+      onclick: () => { const ab = !herrDiv.classList.contains('abierta'); herrDiv.classList.toggle('abierta', ab); mas.setAttribute('aria-expanded', String(ab)); mas.classList.toggle('on', ab); } }, ico('plus', 22));
+    const nomCanalIG = () => (CANALES[canal.value] || [canal.value])[0];
+    const igPintar = () => { const vacio = !ta.value.trim(); envioBox.classList.toggle('vacia', vacio); ta.placeholder = 'Mensaje por ' + nomCanalIG() + '…'; };
+    const envioBox = h('div', { class: 'envio envio-chat ig' }, asuntoI, conf, herrDiv, ia.info,
+      h('div', { class: 'chat-escribir ig-pill' }, mas, ta, fotos || null, enviar));
+    ta.addEventListener('input', igPintar); canal.addEventListener('change', igPintar); igPintar();
+    return envioBox;
   }
   return h('div', { class: 'envio' }, asuntoI, ta._etiqueta ? h('label', { class: 'envio-etq' }, ta._etiqueta) : null, ta, rapidas, ia.info, herr.length ? h('div', { class: 'ia-fila' }, herr) : null, h('div', { class: 'envio-fila' }, canal, enviar), aviso, conf);
 }
