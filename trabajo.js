@@ -170,3 +170,36 @@ function vMejorasCRM(app) { app.append(h('h2', {}, 'Mejoras del CRM')); const zo
 
 VISTAS.hecho = vTareasHechas;
 VISTAS['mejoras-crm'] = vMejorasCRM;
+
+/* ===================== Ventas para Bruno (30/12) =====================
+   Cada venta que cierra el bot de ventas le llega a Bruno por WhatsApp (función venta-a-bruno, plantilla venta_para_coordinar).
+   Acá se carga su número y se puede apagar. El número lo escribe Joaquín: no pasa por ningún chat. Necesita la conexión 44. */
+async function seccionBruno(app) {
+  if (!db) return;
+  const caja = h('div', { class: 'card' }, esqueleto(2));
+  app.append(h('h2', {}, 'Ventas para Bruno'), caja);
+  const c = await db.from('config').select('valor').eq('clave', 'bruno_whatsapp').maybeSingle();
+  const cfg = (c.data && c.data.valor) || { numero: '', activo: true };
+  const num = h('input', { type: 'tel', inputmode: 'tel', autocomplete: 'off', placeholder: 'Ej.: 099 123 456', value: cfg.numero || '', 'aria-label': 'WhatsApp de Bruno' });
+  const act = h('input', { type: 'checkbox', checked: cfg.activo !== false, 'aria-label': 'Mandarle las ventas a Bruno' });
+  const guardarB = async ev => {
+    const d = num.value.replace(/\D/g, '');
+    if (d && !/^(09\d{7}|9\d{7}|598\d{8})$/.test(d)) return toast('Revisá el número: tiene que ser un celular de Uruguay (09…)');
+    const b = ev.currentTarget; b.disabled = true;
+    const r = await db.from('config').upsert({ clave: 'bruno_whatsapp', valor: { numero: num.value.trim(), activo: act.checked } });
+    b.disabled = false;
+    toast(r.error ? 'No se guardó: ' + textoError(r.error.message) : 'Guardado');
+  };
+  const lista = h('div', {});
+  const e = await db.from('ventas_a_bruno').select('venta_id,intentado,enviado,error').order('intentado', { ascending: false }).limit(5);
+  if (e.error && !thFaltaTabla(e.error)) lista.append(h('small', {}, 'No pude leer los envíos: ' + textoError(e.error.message)));
+  else if (e.data && e.data.length) lista.append(h('small', {}, 'Últimos avisos:'), ...e.data.map(x => h('div', { class: 'row' },
+    h('small', { class: 'sp' }, 'Venta #' + x.venta_id + ' · ' + String(x.intentado || '').slice(0, 16).replace('T', ' ')),
+    h('span', { class: 'chip ' + (x.enviado ? 'cli' : 'nc') }, x.enviado ? 'Le llegó' : (x.error || 'No salió')))));
+  else lista.append(h('small', {}, 'Todavía no se le mandó ninguna venta.'));
+  caja.replaceChildren(
+    h('small', {}, 'Cada venta que cierra el bot de ventas le llega a Bruno por WhatsApp desde el número de Recover, con cliente, qué lleva, celular, entrega y pago, para que la coordine. Sale una sola vez por venta.'),
+    h('label', { class: 'th-campo' }, h('small', {}, 'WhatsApp de Bruno'), num),
+    h('label', { class: 'row' }, act, h('span', {}, 'Mandarle las ventas')),
+    h('div', { class: 'row' }, h('button', { type: 'button', onclick: guardarB }, 'Guardar')), lista);
+}

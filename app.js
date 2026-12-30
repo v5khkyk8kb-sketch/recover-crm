@@ -1113,6 +1113,7 @@ function vMas(app) {
   const tc = h('input',{ type: 'number', placeholder: 'ej: 40', value: S.config.tc || '', onchange: ev => { S.config.tc = +ev.target.value || null; guardar(); toast('Tipo de cambio guardado'); } });
   app.append(h('h2', {}, 'Ventas'), h('div', { class: 'card' }, h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/ventas' }, 'Ver ventas (' + S.ventas.length + ')'), h('a', { class: 'btn sec', href: '#/mercadolibre' }, ico('cart', 18), ' Mercado Libre (' + S.ventas.filter(v => /^o:/.test(String(v.externo_id || '')) || v.pago === 'Mercado Libre').length + ')')),
     h('label', {}, 'Tipo de cambio USD → pesos (para el costo de los saunas; se actualiza solo cada día)'), tc));
+  if (typeof seccionBruno === 'function') seccionBruno(app);   // 30/12: ventas del bot → WhatsApp de Bruno
   if (typeof seccionStock === 'function') seccionStock(app);
   if (typeof seccionStockLocal === 'function') seccionStockLocal(app);
   if (typeof seccionRapidas === 'function') seccionRapidas(app);
