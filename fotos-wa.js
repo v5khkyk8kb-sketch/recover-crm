@@ -27,20 +27,23 @@ async function fotoParaMandar(file) {
 }
 
 function botonFotosWA(e, ta, canal, key) {
-  const b = h('button', { type: 'button', class: 'sec chat-fotos', title: 'Mandar fotos por WhatsApp', 'aria-label': 'Mandar fotos por WhatsApp',
-    onclick: () => dialogoFotosWA(e, ta, key) }, ico('image', 18), h('span', { class: 'env-por' }, ' Fotos'));
-  const ver = () => { b.hidden = !(canal.value === 'whatsapp' && !!db && !!CFG.waUrl && typeof hayWA === 'function' && hayWA(e)); };
+  const b = h('button', { type: 'button', class: 'sec chat-fotos', title: 'Mandar fotos', 'aria-label': 'Mandar fotos',
+    onclick: () => dialogoFotosWA(e, ta, key, canal.value) }, ico('image', 18), h('span', { class: 'env-por' }, ' Fotos'));
+  // 30/12: también por Instagram y Facebook (meta-enviar), si la persona ya nos escribió por ese canal
+  const ver = () => { const c = canal.value; b.hidden = !(!!db && (c === 'whatsapp' ? !!CFG.waUrl && typeof hayWA === 'function' && hayWA(e)
+    : (c === 'instagram' || c === 'facebook') && !!CFG.metaUrl && typeof hayMeta === 'function' && hayMeta(e, c))); };
   canal.addEventListener('change', ver); ver();
   return b;
 }
 
-function dialogoFotosWA(e, ta, key) {
-  const fondo = h('div', { class: 'modal-wa', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mandar fotos por WhatsApp' });
+function dialogoFotosWA(e, ta, key, canal = 'whatsapp') {
+  const esWA = canal === 'whatsapp', nomCanal = esWA ? 'WhatsApp' : canal === 'instagram' ? 'Instagram' : 'Facebook';
+  const fondo = h('div', { class: 'modal-wa', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mandar fotos por ' + nomCanal });
   const previo = document.activeElement;
   const elegidas = [];   // { link } o { datos, tipo, vista }
   const teclaEsc = ev => { if (ev.key === 'Escape') { ev.preventDefault(); cerrar(); } };
   const cerrar = porAtras => { document.removeEventListener('keydown', teclaEsc, true); fondo.remove(); previo && previo.focus && previo.focus(); if (!porAtras) capaSoltar('fotos'); };
-  const pie = h('textarea', { rows: 2, maxlength: 1024, 'aria-label': 'Texto que va con la primera foto', placeholder: 'Texto que va con la primera foto (opcional)' }, textoSinRaya(ta.value).trim());
+  const pie = h('textarea', { rows: 2, maxlength: esWA ? 1024 : 1000, 'aria-label': esWA ? 'Texto que va con la primera foto' : 'Texto que va después de las fotos', placeholder: esWA ? 'Texto que va con la primera foto (opcional)' : 'Texto que va después de las fotos (opcional)' }, textoSinRaya(ta.value).trim());
   const cuenta = h('small', {}), ir = h('button', { class: 'enviar con-texto', type: 'button' }, 'Mandar');
   const grilla = h('div', { class: 'fotos-grilla' }), propias = h('div', { class: 'fotos-grilla' });
   const pintarCuenta = () => {
@@ -75,22 +78,25 @@ function dialogoFotosWA(e, ta, key) {
     const texto = pie.value.trim();
     ir.disabled = true; ir.textContent = 'Enviando…';
     try {
-      const j = await llamarWA({ empresa_id: e.id, texto, imagenes: elegidas.map(x => x.link ? { link: x.link } : { datos: x.datos, tipo: x.tipo }) });
+      const imagenes = elegidas.map(x => x.link ? { link: x.link } : { datos: x.datos, tipo: x.tipo });   // por Instagram/Facebook solo hay links (meta-enviar de Gabo)
+      const j = esWA ? await llamarWA({ empresa_id: e.id, texto, imagenes })
+        : await fetch(CFG.metaUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await tokenSesion(), apikey: CFG.key }, body: JSON.stringify({ empresa_id: e.id, canal, texto, imagenes }) }).then(r => r.json());
       if (!j.ok) {
+        if (j.codigo === 'fuera_de_ventana' && !esWA) throw new Error(j.error);
         if (j.codigo === 'fuera_de_ventana') throw new Error('Pasaron más de 24 h desde el último mensaje de ' + e.nombre + ': WhatsApp no deja mandar fotos hasta que vuelva a escribir. Mandale una plantilla desde la caja de texto.');
-        throw new Error(j.error || 'WhatsApp no aceptó las fotos');
+        throw new Error(j.error || nomCanal + ' no aceptó las fotos');
       }
       (j.filas || [j.fila]).filter(Boolean).forEach(f => { if (!f.id || !S.mensajes.some(m => String(m.id) === String(f.id))) agregarEnviado({ ...f, id: f.id || 'n' + Date.now() + Math.random() }, j.aviso); });
       cambiar(e.id, { ultimo_contacto: ahora() }); if (key && typeof cerrarAvisoTrasEnviar === 'function') cerrarAvisoTrasEnviar(e, key);
       if (texto && textoSinRaya(ta.value).trim() === texto) { ta.value = ''; ta._despues && ta._despues(); }   // el texto ya salió como pie
-      cerrar(); toast(j.aviso || 'Fotos enviadas por WhatsApp'); ruta();
+      cerrar(); toast(j.aviso || 'Fotos enviadas por ' + nomCanal); ruta();
     } catch (err) { ir.disabled = false; pintarCuenta(); alert('No se mandaron las fotos:\n' + textoError(err.message)); }
   };
   const caja = h('div', { class: 'modal-wa-caja fotos-wa', tabindex: '-1' },
     h('h3', {}, 'Mandar fotos a ' + e.nombre),
     h('small', {}, 'Fotos de la web de Recover:'), grilla,
-    h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => archivo.click() }, ico('image', 16), ' Subir fotos del celu o la compu'), archivo), propias,
-    pie, h('small', {}, 'El texto va debajo de la primera foto que tocás: tocá primero la del producto del que hablás.'), cuenta, h('div', { class: 'row' }, ir, h('button', { class: 'sec', type: 'button', onclick: () => cerrar() }, 'Cancelar')));
+    esWA ? h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => archivo.click() }, ico('image', 16), ' Subir fotos del celu o la compu'), archivo) : h('small', {}, 'Por ' + nomCanal + ' por ahora solo van las fotos de la web.'), esWA ? propias : null,
+    pie, h('small', {}, esWA ? 'El texto va debajo de la primera foto que tocás: tocá primero la del producto del que hablás.' : nomCanal + ' no deja texto debajo de la foto: el texto sale como mensaje aparte, después de las fotos.'), cuenta, h('div', { class: 'row' }, ir, h('button', { class: 'sec', type: 'button', onclick: () => cerrar() }, 'Cancelar')));
   fondo.append(caja); fondo.addEventListener('click', ev => { if (ev.target === fondo) cerrar(); });
   document.body.append(fondo); document.addEventListener('keydown', teclaEsc, true); capaAbrir('fotos', () => cerrar(true)); caja.focus();
   pintarCuenta();

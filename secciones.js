@@ -654,19 +654,9 @@ function bloqueEnvio(e, ta, canalPref, key, ia, extras = [], op = {}) {
   const enviar = h('button', { class: 'enviar', type: 'button', onclick: () => {
     const fn = directo();
     if (fn) {
-      if (espera) { const go = espera.fn; cancelarEspera(); return go(); }          // segundo toque: mandar ya
+      // 30/12 (Joaquín: "que no se tarde 4 segundos en enviar un mensaje, es una locura"): sin cuenta regresiva, sale al tocar
       if (!ta.value.trim()) return (ta.focus(), toast('Escribí la respuesta primero'));
-      const nombreCanal = directoML() ? 'Mercado Libre' : directoMail() ? 'mail (' + e.email + ')' : CANALES[canal.value][0];
-      let s = 5; const cuenta = h('b', {}, String(s));
-      espera = { fn, t: setInterval(() => {
-        if (!document.body.contains(enviar)) return cancelarEspera('Envío cancelado: cambiaste de pantalla');
-        s--; cuenta.textContent = String(s); if (s <= 0) { const go = espera.fn; cancelarEspera(); go(); } }, 1000) };
-      ta.disabled = true; canal.disabled = true;
-      enviar.replaceChildren(ico('next', 18), ' Mandar ya'); enviar.classList.add('con-texto'); enviar.setAttribute('aria-label', 'Mandar ya');
-      conf.replaceChildren(h('div', { class: 'banner info confirmar', role: 'status', 'data-esperando': '1' },
-        h('div', {}, 'Se manda a ', h('b', {}, e.nombre), ' por ' + nombreCanal + ' en ', cuenta, ' s.'),
-        h('div', { class: 'row' }, h('button', { class: 'sec', type: 'button', onclick: () => cancelarEspera('Envío cancelado: el texto sigue acá') }, 'Deshacer'))));
-      return;
+      return fn();
     }
     if (!ta.value.trim()) return (ta.focus(), toast('Escribí la respuesta primero'));
     if (bloqueada(e)) return toast('Está en No contactar: no se envía nada');
@@ -928,7 +918,7 @@ function vHilo(app, id) {
   const iaH = blq ? { boton: null, info: h('div') } : botonIA(e, ta);
   if (blq) der.append(h('div', { class: 'card caja-resp' }, ta));
   else der.append(h('div', { class: 'card caja-resp' }, bloqueEnvio(e, ta, hl && hl.ult.canal, av && av.key, iaH, [plant], { chat: true }),
-    h('small', { class: 'ayuda-envio' }, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, con 5 segundos para deshacer (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo. Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
+    h('small', { class: 'ayuda-envio' }, 'WhatsApp, Instagram, Facebook y Mercado Libre se mandan directo desde acá, apenas tocás Enviar (Cmd+Enter o Ctrl+Enter en la compu). El mail también sale directo. Si un canal no deja mandar desde acá, te explica por qué, copia el texto y podés registrar que lo mandaste.')));
   // celular: al abrir, la conversación baja sola a lo último (lo hace ruta() con bajarAlaRespuesta). Después de mandar un mensaje,
   // baja hasta el que acabás de mandar (como WhatsApp); si la pantalla se actualiza mientras leés más arriba, no te mueve.
   ta._despues = () => { BAJAR_CHAT = true; };
