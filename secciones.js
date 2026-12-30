@@ -63,7 +63,7 @@ function hilosCalc() {
   for (const m of todosMsgs()) { let l = por.get(m.empresa_id); if (!l) por.set(m.empresa_id, l = []); l.push(m); }
   return [...por].map(([id, l]) => {
     const e = POR_ID.get(id); if (!e) return null;
-    l.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+    l.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || ordMsg(b) - ordMsg(a));   // mismo minuto: el último guardado es el último
     const reales = l.filter(m => m.canal !== 'nota'), u = reales[0] || l[0];
     const res = CL().res[claveHilo(id, u)];   // "Resuelto" en la Bandeja: vale hasta que el cliente escriba de nuevo
     return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && atendido(u)) || (res && res.est === 'hecho') ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
@@ -184,7 +184,7 @@ function infoSeguimientos() {   // empresa → { n: mensajes nuestros desde su �
   for (const m of ms) { if (m.empresa_id == null || !m.fecha || m.canal === 'nota') continue; let l = porEmp.get(m.empresa_id); if (!l) porEmp.set(m.empresa_id, l = []); l.push(m); }
   const mapa = new Map();
   for (const [id, l] of porEmp) {
-    l.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    l.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || ordMsg(a) - ordMsg(b));
     let n = 0, ult = null, canal = null;
     for (const m of l) { const d = dirEf(m); if (d === 'in') { n = 0; ult = null; canal = null; } else if (d === 'out') { n++; ult = String(m.fecha); canal = m.canal; } }
     if (n) mapa.set(id, { n, ult, canal });

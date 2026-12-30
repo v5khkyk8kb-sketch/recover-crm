@@ -487,8 +487,12 @@ function cambiar(id, cambios, detalle) {
   S.auditoria.push({ cuando: ahora(), accion: 'empresa.editar', id, cambios: detalle || Object.keys(cambios) });
   guardar(); armar();
 }
+// Desempate entre mensajes del mismo minuto (la fecha se guarda sin segundos): el orden en que se guardaron (id). Sin esto, una
+// respuesta que sale a los pocos segundos (el bot) quedaba arriba del mensaje del cliente, y la Bandeja lo daba por sin responder.
+// Los que todavía no tienen id de la base ('n…') son los más nuevos.
+const ordMsg = m => { const n = +m.id; return Number.isFinite(n) ? n : 1e15 + (+String(m.id).slice(1) || 0); };
 const msgsDe = id => seed.mensajes.filter(m => m.empresa_id === id).concat(S.mensajes.filter(m => m.empresa_id === id))
-  .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || ordMsg(b) - ordMsg(a));
 function nota(id, canal, direccion, resumen) {
   S.mensajes.push({ id: 'n' + Date.now(), empresa_id: id, canal, direccion, fecha: ahora(), resumen }); guardar();
 }
