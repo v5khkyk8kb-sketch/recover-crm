@@ -31,12 +31,15 @@ const sinLeer = hl => { let n = 0; for (const m of hl.msgs) { if (m.canal === 'n
 const SOLO_ADJ = /^\[[a-z_]+\]$/;
 const NOMBRE_ADJ = { image: 'Foto', photo: 'Foto', animated_image: 'GIF', video: 'Video', audio: 'Audio', file: 'Archivo', share: 'Publicación compartida', ig_reel: 'Reel', reel: 'Reel',
   story_mention: 'Te mencionó en una historia', story_reply: 'Respondió tu historia', template: 'Plantilla', sticker: 'Sticker', like_heart: 'Me gusta', fallback: 'Adjunto', adjunto: 'Adjunto',
-  document: 'Archivo', voice: 'Audio', location: 'Ubicación', contacts: 'Contacto', interactive: 'Respuesta', unsupported: 'Adjunto' };   // los de WhatsApp
+  document: 'Archivo', voice: 'Audio', location: 'Ubicación', contacts: 'Contacto', interactive: 'Respuesta', reaction: 'Reaccionó a un mensaje',
+  unsupported: 'Mensaje que WhatsApp no deja ver acá (miralo en el celu)' };   // los de WhatsApp · 31/12: reacciones y no soportados ya no dicen "Adjunto"
+const esReaccion = m => /^\[reaction\]/.test(String((m && m.resumen) || ''));   // 31/12: un ❤️ no es una respuesta: no deja la charla "sin responder"
 const CON_PIE = /^\[([a-z_]+)\]\s+([\s\S]+)$/;   // "[image] este mismo" (foto con texto) → "Foto: este mismo"; con la foto a la vista (sinNombre) → "este mismo"
 const textoMsg = (t, sinNombre) => {
   const s = String(t || '').trim(), m = SOLO_ADJ.exec(s);
   if (m) return NOMBRE_ADJ[m[0].slice(1, -1)] || 'Adjunto';
   const p = CON_PIE.exec(s);
+  if (p && p[1] === 'reaction') return 'Reaccionó con ' + p[2];
   return p && NOMBRE_ADJ[p[1]] ? (sinNombre ? p[2] : NOMBRE_ADJ[p[1]] + ': ' + p[2]) : (t || '');
 };
 // copiar con un toque (@usuario, teléfono, mail de la conversación): no se abre ninguna app
@@ -66,7 +69,7 @@ function hilosCalc() {
     l.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || ordMsg(b) - ordMsg(a));   // mismo minuto: el último guardado es el último
     const reales = l.filter(m => m.canal !== 'nota'), u = reales[0] || l[0];
     const res = CL().res[claveHilo(id, u)];   // "Resuelto" en la Bandeja: vale hasta que el cliente escriba de nuevo
-    return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && atendido(u)) || (res && res.est === 'hecho') ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
+    return { e, msgs: l, ult: u, ultDir: (dirEf(u) === 'in' && (atendido(u) || esReaccion(u))) || (res && res.est === 'hecho') ? 'out' : dirEf(u), canales: [...new Set(reales.map(m => m.canal))] };
   }).filter(Boolean).sort((a, b) => (b.ult.fecha || '').localeCompare(a.ult.fecha || ''));
 }
 const claveHilo = (id, u) => 'hilo:' + id + ':' + String((u && u.fecha) || '').slice(0, 16);
